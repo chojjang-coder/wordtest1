@@ -1,0 +1,22 @@
+# Render 블루프린트: 저장소를 연결하면 이 설정대로 서버가 만들어집니다.
+# ANTHROPIC_API_KEY, ACCESS_CODE 는 비워 두었으며 Render 화면에서 직접 입력합니다(저장소에 비밀값을 넣지 않음).
+services:
+  - type: web
+    name: wordsnap
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ACCESS_CODE
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DAILY_LIMIT
+        value: "10"
+      - key: NODE_VERSION
+        value: "22"

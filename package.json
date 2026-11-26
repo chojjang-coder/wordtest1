@@ -1,0 +1,18 @@
+{
+  "name": "wordsnap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "학원 프린트 사진으로 영어 단어장을 만들고 암기하는 PWA",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev:mock": "MOCK_EXTRACT=1 ACCESS_CODE=test node server.mjs",
+    "test": "node tests/server-suite.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

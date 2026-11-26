@@ -1,0 +1,270 @@
+// WordSnap 서버: 정적 파일 제공 + 사진 → 단어·뜻 변환(Claude 비전) 프록시
+// 사진과 변환 결과는 저장하지 않으며, API 키는 서버 환경변수로만 보관합니다.
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import Anthropic from '@anthropic-ai/sdk';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const USAGE_FILE = path.join(__dirname, 'data', 'usage.json');
+
+const PORT = Number(process.env.PORT || 3000);
+const MOCK = process.env.MOCK_EXTRACT === '1';
+const ACCESS_CODE = process.env.ACCESS_CODE || '';
+const DAILY_LIMIT = Number(process.env.DAILY_LIMIT || 10);
+const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
+const MAX_BODY = 8 * 1024 * 1024;
+const MAX_FAILS = 5;                 // 같은 주소에서 연속 오입력 허용 횟수
+const LOCK_MS = 15 * 60 * 1000;
+const GLOBAL_MAX_FAILS = 30;         // 주소와 상관없이 1시간 동안 허용하는 오입력 총합
+const GLOBAL_WINDOW_MS = 60 * 60 * 1000;
+const GLOBAL_LOCK_MS = 30 * 60 * 1000;
+
+if (!ACCESS_CODE) {
+  console.error('ACCESS_CODE 환경변수(접속 코드)를 설정해야 서버를 시작할 수 있습니다.');
+  process.exit(1);
+}
+if (!MOCK && !process.env.ANTHROPIC_API_KEY) {
+  console.error('ANTHROPIC_API_KEY 환경변수가 없습니다. (테스트만 하려면 MOCK_EXTRACT=1)');
+  process.exit(1);
+}
+
+const client = MOCK ? null : new Anthropic();
+
+// ---------- 하루 사용 횟수 (한국 시간 기준) ----------
+const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+let usage = { day: kstDay(), count: 0 };
+// 배포본(git)에는 data 폴더가 없으므로 시작할 때 만든다
+await fs.mkdir(path.dirname(USAGE_FILE), { recursive: true }).catch(() => {});
+try {
+  const saved = JSON.parse(await fs.readFile(USAGE_FILE, 'utf8'));
+  if (saved.day === usage.day) usage = saved;
+} catch {}
+async function saveUsage() {
+  try { await fs.writeFile(USAGE_FILE, JSON.stringify(usage)); } catch {}
+}
+function currentUsage() {
+  const d = kstDay();
+  if (usage.day !== d) usage = { day: d, count: 0 };
+  return usage;
+}
+
+// ---------- 접속 코드 확인 + 오입력 잠금 ----------
+const fails = new Map(); // ip -> { n, until }
+let globalFails = [];      // 최근 오입력 시각(주소 위조로 잠금을 피하는 추측 방지)
+let globalLockUntil = 0;
+// X-Forwarded-For의 앞부분은 요청자가 마음대로 쓸 수 있으므로 믿지 않는다.
+// 프록시(Render·Fly.io 등) 뒤에서는 TRUST_PROXY=1: 프록시가 마지막에 덧붙인 주소만 사용한다.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const clientIp = (req) => {
+  if (TRUST_PROXY) {
+    const last = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+    if (last) return last;
+  }
+  return req.socket.remoteAddress || 'unknown';
+};
+
+function checkCode(req) {
+  const ip = clientIp(req);
+  const rec = fails.get(ip);
+  if (globalLockUntil > Date.now() || (rec && rec.until > Date.now())) {
+    return { ok: false, status: 429, error: '접속 코드를 여러 번 틀렸습니다. 잠시 후 다시 시도해 주세요.' };
+  }
+  const given = Buffer.from(String(req.headers['x-access-code'] || ''));
+  const real = Buffer.from(ACCESS_CODE);
+  const same = given.length === real.length && crypto.timingSafeEqual(given, real);
+  if (same) { fails.delete(ip); return { ok: true }; }
+  const n = (rec?.n || 0) + 1;
+  fails.set(ip, n >= MAX_FAILS ? { n: 0, until: Date.now() + LOCK_MS } : { n, until: 0 });
+  const now = Date.now();
+  globalFails = globalFails.filter((t) => now - t < GLOBAL_WINDOW_MS);
+  globalFails.push(now);
+  if (globalFails.length >= GLOBAL_MAX_FAILS) {
+    globalLockUntil = now + GLOBAL_LOCK_MS; globalFails = []; fails.clear();
+    console.warn('접속 코드 오입력이 많아 30분간 사진 변환을 잠급니다.');
+  }
+  return { ok: false, status: 401, error: '접속 코드가 맞지 않습니다. 설정에서 코드를 확인해 주세요.' };
+}
+
+// ---------- 사진 → 단어·뜻 ----------
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    entries: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { en: { type: 'string' }, ko: { type: 'string' } },
+        required: ['en', 'ko'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['entries'],
+  additionalProperties: false,
+};
+
+const PROMPT = `이 사진은 학원 영어 단어 프린트입니다. 영어 단어(또는 숙어)와 그 한국어 뜻을 짝지어 모두 추출하세요.
+
+규칙:
+- en: 영어 단어 또는 숙어만 적습니다. 번호, 품사 표기(n., v., adj. 등), 발음기호는 제외합니다.
+- ko: 프린트에 적힌 한국어 뜻을 그대로 적습니다. 뜻이 여러 개면 쉼표로 이어 붙입니다.
+- 예문, 제목, 안내 문구 등 단어와 뜻이 아닌 내용은 제외합니다.
+- 뜻이 비어 있거나(빈칸 시험지) 읽을 수 없으면 ko를 빈 문자열로 둡니다.
+- 위에서 아래, 왼쪽 열에서 오른쪽 열 순서로 적습니다.
+- 단어 프린트가 아니거나 읽을 수 없으면 entries를 빈 배열로 반환합니다.`;
+
+const MOCK_ENTRIES = [
+  { en: 'achieve', ko: '달성하다' }, { en: 'borrow', ko: '빌리다' },
+  { en: 'confident', ko: '자신감 있는' }, { en: 'give up', ko: '포기하다' },
+  { en: 'environment', ko: '환경' }, { en: 'common', ko: '흔한, 공통의' },
+];
+
+// 사용자에게 그대로 보여 줄 안내 오류. SDK의 API 오류(영문 기술 메시지)와 구분하기 위해 표시를 붙인다.
+const userError = (message, status) => Object.assign(new Error(message), { status, userFacing: true });
+
+const clean = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+async function extract(dataUrl) {
+  if (MOCK) { await new Promise((r) => setTimeout(r, 700)); return MOCK_ENTRIES; }
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
+  if (!m) throw userError('지원하지 않는 사진 형식입니다.', 400);
+
+  const res = await client.messages.create({
+    model: MODEL,
+    max_tokens: 8000,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } },
+        { type: 'text', text: PROMPT },
+      ],
+    }],
+  });
+
+  if (res.stop_reason === 'refusal') {
+    throw userError('이 사진은 처리할 수 없습니다. 다른 사진으로 시도해 주세요.', 422);
+  }
+  if (res.stop_reason === 'max_tokens') {
+    throw userError('단어가 너무 많습니다. 절반씩 나누어 촬영해 주세요.', 422);
+  }
+  const text = res.content.find((b) => b.type === 'text')?.text ?? '{}';
+  const parsed = JSON.parse(text);
+  return Array.isArray(parsed.entries) ? parsed.entries : [];
+}
+
+// ---------- HTTP ----------
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.ico': 'image/x-icon',
+};
+
+const send = (res, status, obj) => {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(obj));
+};
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(Object.assign(new Error('사진 용량이 너무 큽니다.'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function serveStatic(req, res) {
+  let rel;
+  try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+  catch { res.writeHead(400); return res.end(); } // 잘못된 % 인코딩
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
+  try {
+    const data = await fs.readFile(file);
+    const ext = path.extname(file);
+    res.writeHead(200, {
+      'content-type': MIME[ext] || 'application/octet-stream',
+      // 빠른 실행은 서비스 워커 캐시가 맡는다. 브라우저가 옛 파일을 1시간씩 붙잡지 않도록 항상 확인하게 한다.
+      'cache-control': ext === '.png' || ext === '.svg' ? 'public, max-age=86400' : 'no-cache',
+    });
+    res.end(data);
+  } catch {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('찾을 수 없습니다.');
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+
+    if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true });
+
+    if (req.method === 'GET' && url.pathname === '/api/status') {
+      const c = checkCode(req);
+      if (!c.ok) return send(res, c.status, { error: c.error });
+      const u = currentUsage();
+      return send(res, 200, { limit: DAILY_LIMIT, remaining: Math.max(0, DAILY_LIMIT - u.count) });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/extract') {
+      const c = checkCode(req);
+      if (!c.ok) return send(res, c.status, { error: c.error });
+
+      const u = currentUsage();
+      if (u.count >= DAILY_LIMIT) {
+        return send(res, 429, { error: `오늘 사진 변환 횟수(${DAILY_LIMIT}장)를 모두 사용했습니다. 내일 다시 이용해 주세요.` });
+      }
+      // 확인 직후(await 이전)에 한 칸을 예약해야 동시 요청이 한도를 넘지 못한다
+      u.count += 1;
+      let body;
+      try { body = JSON.parse(await readBody(req)); }
+      catch (e) {
+        u.count = Math.max(0, u.count - 1);
+        return send(res, e.status || 400, { error: e.status === 413 ? e.message : '요청 형식이 올바르지 않습니다.' });
+      }
+
+      await saveUsage();
+      try {
+        const raw = await extract(body.image);
+        const seen = new Set();
+        const entries = [];
+        for (const e of raw.slice(0, 300)) {
+          const en = clean(e.en, 60), ko = clean(e.ko, 100);
+          const key = en.toLowerCase();
+          if (!en || seen.has(key)) continue;
+          seen.add(key); entries.push({ en, ko });
+        }
+        return send(res, 200, { entries, remaining: Math.max(0, DAILY_LIMIT - u.count) });
+      } catch (err) {
+        u.count = Math.max(0, u.count - 1); await saveUsage(); // 실패한 요청은 횟수에서 제외
+        console.error('extract error:', err?.status || '', err?.message || err);
+        const status = err?.userFacing ? err.status : 502;
+        const msg = err?.userFacing ? err.message : '사진 변환 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+        return send(res, status, { error: msg });
+      }
+    }
+
+    // await 필수: 없으면 serveStatic 안의 오류가 이 try/catch를 빠져나가 서버 전체가 종료됨
+    if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(req, res);
+    res.writeHead(405); res.end();
+  } catch (err) {
+    console.error(err);
+    if (!res.headersSent) send(res, 500, { error: '서버 오류가 발생했습니다.' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`WordSnap 서버 시작: http://localhost:${PORT} (모델: ${MOCK ? 'MOCK' : MODEL}, 하루 ${DAILY_LIMIT}장)`);
+});
