@@ -24,8 +24,8 @@
 ## 3단계. Render에 올리기 (PC)
 
 1. https://render.com 에서 **GitHub 계정으로 가입(Sign up with GitHub)**합니다.
-2. GitHub 접근 권한을 묻는 화면이 나오면 `wordsnap` 저장소에 대한 접근을 허용합니다.
-3. Render 대시보드에서 **New → Blueprint**를 누르고 `wordsnap` 저장소를 고릅니다.
+2. GitHub 접근 권한을 묻는 화면이 나오면 `wordtest1` 저장소에 대한 접근을 허용합니다.
+3. Render 대시보드에서 **New → Blueprint**를 누르고 `wordtest1` 저장소를 고릅니다.
 4. 입력란 두 개가 나타납니다.
    - `ANTHROPIC_API_KEY`: 1단계에서 복사한 키
    - `ACCESS_CODE`: 2단계에서 정한 접속 코드
