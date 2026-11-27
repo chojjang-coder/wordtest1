@@ -37,6 +37,9 @@ for (const [sc, st, fn] of cases) {
   const r = await extract(3201); const b = await r.json();
   check(`[API ${sc}] 사용자 안내 메시지`, (st === null || r.status === st) && fn(b), `HTTP ${r.status} ${JSON.stringify(b).slice(0, 110)}`);
 }
+const sent = JSON.parse(await (await fetch('http://localhost:4999/__log')).text()).at(-1);
+check('[모델] 기본 모델 = claude-sonnet-5-5, effort low, 구조화 출력 유지', sent.model === 'claude-sonnet-5-5' && sent.output_config?.effort === 'low' && sent.output_config?.format?.type === 'json_schema' && sent.thinking === undefined, JSON.stringify({ model: sent.model, effort: sent.output_config?.effort, thinking: sent.thinking }));
+check('[모델] 거부 시 대체 모델(fallbacks: default) + 베타 헤더', sent.fallbacks === 'default' && sent.beta.split(',').map((x) => x.trim()).includes('server-side-fallback-2026-07-01'), `fallbacks=${JSON.stringify(sent.fallbacks)} beta=${sent.beta}`);
 const rem = await (await fetch('http://localhost:3201/api/status', { headers: { 'x-access-code': 'test' } })).json();
 check('[API] 실패 요청은 횟수에서 제외(성공 1건만 차감)', rem.remaining === 19, `남은 ${rem.remaining}`);
 

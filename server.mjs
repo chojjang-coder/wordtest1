@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT || 3000);
 const MOCK = process.env.MOCK_EXTRACT === '1';
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const DAILY_LIMIT = Number(process.env.DAILY_LIMIT || 10);
-const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
+const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_FAILS = 5;                 // 같은 주소에서 연속 오입력 허용 횟수
 const LOCK_MS = 15 * 60 * 1000;
@@ -142,9 +142,12 @@ async function extract(dataUrl) {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
   if (!m) throw userError('지원하지 않는 사진 형식입니다.', 400);
 
-  const res = await client.messages.create({
+  const res = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 8000,
+    // 드물게 모델이 처리를 거부하면 서버가 정한 대체 모델로 한 번 더 시도(지원하지 않는 모델에서는 무시됨)
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
     output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
     messages: [{
       role: 'user',

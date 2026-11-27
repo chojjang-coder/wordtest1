@@ -7,7 +7,7 @@ http.createServer((req, res) => {
     if (req.url === '/__scenario') { scenario = b; res.end('ok'); return; }
     if (req.url === '/__log') { res.end(JSON.stringify(log)); return; }
     const body = JSON.parse(b);
-    log.push({ url: req.url, model: body.model, output_config: body.output_config, max_tokens: body.max_tokens,
+    log.push({ url: req.url, beta: req.headers['anthropic-beta'] || '', fallbacks: body.fallbacks, thinking: body.thinking, model: body.model, output_config: body.output_config, max_tokens: body.max_tokens,
       content_types: body.messages[0].content.map(c => c.type), media_type: body.messages[0].content[0].source?.media_type });
     const msg = (text, stop = 'end_turn') => ({ id: 'msg_1', type: 'message', role: 'assistant', model: body.model,
       content: text === null ? [] : [{ type: 'text', text }], stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });

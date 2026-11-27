@@ -16,7 +16,7 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 | `ANTHROPIC_API_KEY` | Anthropic API 키 (서버에만 보관) | 필수 |
 | `ACCESS_CODE` | 사진 변환 접속 코드 | 필수 |
 | `DAILY_LIMIT` | 하루 사진 변환 횟수 (한국 시간 기준) | 10 |
-| `CLAUDE_MODEL` | 사진 인식 모델 | `claude-opus-5-5` |
+| `CLAUDE_MODEL` | 사진 인식 모델 | `claude-sonnet-5-5` |
 | `PORT` | 포트 | 3000 |
 | `TRUST_PROXY=1` | Render·Fly.io 등 프록시 뒤에 둘 때 켬(접속 코드 잠금이 실제 사용자 주소 기준으로 동작) | 꺼짐 |
 | `MOCK_EXTRACT=1` | 테스트용. API 호출 없이 예시 단어 반환 | 꺼짐 |
