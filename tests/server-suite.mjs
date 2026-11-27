@@ -28,7 +28,8 @@ const cases = [
   ['max_tokens', 422, (b) => b.error.includes('나누어')],
   ['badjson', 502, (b) => b.error.includes('잠시 후')],
   ['api400', null, (b) => /[가-힣]/.test(b.error) && !/invalid_request_error|\{/.test(b.error)],
-  ['api401', 502, (b) => b.error.includes('잠시 후')],
+  ['api401', 502, (b) => b.error.includes('API 키')],
+  ['credit', 502, (b) => b.error.includes('크레딧')],
   ['api529', 502, (b) => b.error.includes('잠시 후')],
 ];
 for (const [sc, st, fn] of cases) {
@@ -47,6 +48,16 @@ for (const path of ['/%E0%A4%A', '/%', '/%2e%2e/server.mjs', '/..%2fserver.mjs',
   if (!ok) { s = await startServer({ PORT: '3201', ANTHROPIC_API_KEY: 'sk-fake', ANTHROPIC_BASE_URL: 'http://localhost:4999' }); }
 }
 s.kill();
+
+// ---- 키 붙여 넣기 실수(앞뒤 공백·줄바꿈·따옴표) ----
+for (const [label, key] of [['앞 공백', ' sk-ant-api03-GOODKEY'], ['뒤 줄바꿈', 'sk-ant-api03-GOODKEY\n'], ['따옴표', '"sk-ant-api03-GOODKEY"']]) {
+  s = await startServer({ PORT: '3206', ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: 'http://localhost:4999' });
+  await scenario('authcheck');
+  const r = await extract(3206);
+  check(`[키] ${label} 포함 키도 정상 인증`, r.status === 200, `HTTP ${r.status}`);
+  check(`[키] ${label}: 시작 기록에 키 종류·길이만 표시(키 값 노출 없음)`, /API 키 확인: 일반 API 키, 20자/.test(s.getLog()) && !s.getLog().includes('GOODKEY'), s.getLog().split('\n').find((l) => l.includes('API 키')) || '(기록 없음)');
+  s.kill();
+}
 
 // ---- 그룹 B: 하루 한도 경쟁 ----
 s = await startServer({ PORT: '3202', MOCK_EXTRACT: '1', DAILY_LIMIT: '2' });

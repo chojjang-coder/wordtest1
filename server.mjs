@@ -32,7 +32,16 @@ if (!MOCK && !process.env.ANTHROPIC_API_KEY) {
   process.exit(1);
 }
 
-const client = MOCK ? null : new Anthropic();
+// 붙여 넣기 실수(앞뒤 공백·따옴표)를 정리하고, 키 값은 숨긴 채 종류와 길이만 기록한다
+const RAW_KEY = process.env.ANTHROPIC_API_KEY || '';
+const API_KEY = RAW_KEY.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+const keyKind = (k) =>
+  k.startsWith('sk-ant-api') ? '일반 API 키'
+  : k.startsWith('sk-ant-admin') ? '관리자 키(사진 변환에 사용 불가)'
+  : k.startsWith('sk-ant-') ? 'API 키가 아닌 다른 종류(사용 불가)'
+  : '알 수 없는 형식(sk-ant-로 시작해야 함)';
+if (!MOCK) console.log(`API 키 확인: ${keyKind(API_KEY)}, ${API_KEY.length}자${API_KEY !== RAW_KEY.trim() ? ' (앞뒤 따옴표 제거함)' : ''}`);
+const client = MOCK ? null : new Anthropic({ apiKey: API_KEY });
 
 // ---------- 하루 사용 횟수 (한국 시간 기준) ----------
 const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -251,7 +260,11 @@ const server = http.createServer(async (req, res) => {
         u.count = Math.max(0, u.count - 1); await saveUsage(); // 실패한 요청은 횟수에서 제외
         console.error('extract error:', err?.status || '', err?.message || err);
         const status = err?.userFacing ? err.status : 502;
-        const msg = err?.userFacing ? err.message : '사진 변환 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+        // 원인을 구분할 수 있게 하되, 영문 기술 메시지는 그대로 보여 주지 않는다
+        const msg = err?.userFacing ? err.message
+          : err?.status === 401 || err?.status === 403 ? '서버에 등록된 API 키가 올바르지 않습니다. 보호자에게 알려 주세요. (오류 401)'
+          : err?.status === 400 && /credit balance/i.test(err?.message || '') ? 'AI 사용 크레딧이 부족합니다. 보호자에게 알려 주세요.'
+          : '사진 변환 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
         return send(res, status, { error: msg });
       }
     }

@@ -19,6 +19,9 @@ http.createServer((req, res) => {
     if (scenario === 'badjson') return res.end(JSON.stringify(msg('죄송합니다. 읽을 수 없습니다.')));
     if (scenario === 'api400') { res.statusCode = 400; return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'messages.0.content.0.image.source.base64: image exceeds 5 MB maximum' } })); }
     if (scenario === 'api401') { res.statusCode = 401; return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } })); }
+    if (scenario === 'credit') { res.statusCode = 400; return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.' } })); }
+    if (scenario === 'authcheck') { const ok = req.headers.authorization === 'Bearer sk-ant-api03-GOODKEY'; res.statusCode = ok ? 200 : 401;
+      return res.end(JSON.stringify(ok ? msg(JSON.stringify({ entries: [{ en: 'ok', ko: '확인' }] })) : { type: 'error', error: { type: 'authentication_error', message: 'Invalid bearer token' } })); }
     if (scenario === 'api529') { res.statusCode = 529; res.setHeader('x-should-retry', 'false'); return res.end(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } })); }
   });
 }).listen(4999, () => console.log('fake anthropic :4999'));
