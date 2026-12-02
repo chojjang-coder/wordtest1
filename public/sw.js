@@ -1,10 +1,11 @@
 // 앱 화면 파일은 캐시에서 즉시 보여 주고(무료 서버가 잠들어 있어도 바로 열림),
 // 뒤에서 새 버전을 받아 다음 실행 때 반영합니다. /api 요청은 캐시하지 않습니다.
-const CACHE = 'wordsnap-v2';
+const CACHE = 'wordsnap-v3';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache:'reload' — 브라우저가 가진 옛 파일을 쓰지 않고 서버에서 새로 받는다
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' }))))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(

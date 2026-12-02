@@ -8,6 +8,11 @@ const SESSION_MAX = 20;                 // '오늘 복습 모아 풀기' 한 번
 const XP_PER_LEVEL = 150;
 const DATA_VERSION = 2;                 // 2: 단어장 폴더(날짜-숫자) 도입
 
+// 서버가 app.js를 내보낼 때 아래 자리표시자를 실제 버전으로 바꿔 준다(파일을 그냥 열면 '개발용')
+const APP_VERSION = '__APP_VERSION__';
+const IS_DEV_BUILD = APP_VERSION.startsWith('__');
+window.WORDSNAP_VERSION = APP_VERSION;
+
 /* ---------- 도우미 (load()보다 먼저 정의) ---------- */
 const fmt = (d) => d.toLocaleDateString('sv-SE');
 const today = () => fmt(new Date());
@@ -516,6 +521,10 @@ function settingsView() {
       <label class="btn" style="cursor:pointer">가져오기<input type="file" id="import" accept="application/json,.json" class="hidden"></label></div></div>
     <div class="card"><b>초기화</b><p class="sub">모든 단어장과 학습 기록을 지워요. 되돌릴 수 없어요.</p>
       <button class="btn bad block" data-act="reset">전체 삭제</button></div>
+    <div class="card"><b>앱 정보</b>
+      <p class="sub">버전: <b>${IS_DEV_BUILD ? '개발용' : esc(APP_VERSION)}</b>${updateAvailable ? ' · 새 버전이 있어요' : ''}</p>
+      <p class="sub">새 기능이 안 보이면 눌러 보세요. 저장된 단어는 그대로 남아요.</p>
+      <button class="btn block" data-act="apply-update">앱 새로고침 (최신 버전 받기)</button></div>
     <p class="sub" style="text-align:center">단어와 학습 기록은 이 기기에만 저장되고, 촬영한 사진은 변환 후 저장되지 않아요.</p>`;
 }
 
@@ -767,16 +776,48 @@ function backupCardInner() {
 function flushBackup() { if (backup.dirty && backup.enabled === true) pushBackup({ keepalive: true }); }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushBackup();
-  else if (Date.now() - backup.lastCheck > RECHECK_MS) startupSync();  // 오래 둔 뒤 다시 열면 상태 재확인(무료 저장소가 쉬지 않게 하는 효과도 있음)
+  else { checkForUpdate(); if (Date.now() - backup.lastCheck > RECHECK_MS) startupSync(); }  // 오래 둔 뒤 다시 열면 상태 재확인(무료 저장소가 쉬지 않게 하는 효과도 있음)
 });
 window.addEventListener('pagehide', flushBackup);
 window.addEventListener('online', () => { if (backup.dirty) scheduleBackup(); });
+
+/* ---------- 새 버전 확인·업데이트 ---------- */
+// 아이폰 홈 화면 앱은 완전히 종료하지 않으면 옛 화면이 메모리에 남아 있어, 새 파일을 받아도 적용되지 않는다.
+// 그래서 앱을 열거나 다시 돌아올 때 서버의 버전과 비교하고, 다르면 업데이트한다(저장된 단어는 그대로).
+let updateAvailable = false;
+let lastUpdateCheck = 0;
+async function checkForUpdate({ force = false } = {}) {
+  if (IS_DEV_BUILD) return;
+  if (!force && Date.now() - lastUpdateCheck < 60000) return;
+  lastUpdateCheck = Date.now();
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    const j = await res.json();
+    if (!j.version || j.version === APP_VERSION) { if (updateAvailable) { updateAvailable = false; render(); } return; }
+    updateAvailable = true;
+    // 입력 중이거나 학습 중이면 방해하지 않고 안내만 한다. 바로 전에 자동 업데이트했는데도 다르면(반복 방지) 안내만 한다.
+    const a = document.activeElement;
+    const idle = document.visibilityState === 'visible' && !study && scan.phase === 'pick' && !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+    if (idle && Date.now() - Number(store.get('wordsnap.updTry') || 0) > 120000) {
+      store.set('wordsnap.updTry', String(Date.now()));
+      return applyUpdate();
+    }
+    render();
+  } catch {}
+}
+async function applyUpdate() {
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch {}   // 앱 화면 파일 캐시만 지운다(단어 데이터는 localStorage라 그대로)
+  try { const regs = (await navigator.serviceWorker?.getRegistrations?.()) || []; await Promise.all(regs.map((r) => r.update().catch(() => {}))); } catch {}
+  location.reload();
+}
+window.WORDSNAP_checkUpdate = (force = true) => checkForUpdate({ force }); // 점검용
 
 /* ---------- 렌더·이벤트 ---------- */
 function render() {
   const app = document.getElementById('app');
   const views = { home: homeView, scan: scanView, study: studyView, words: wordsView, settings: settingsView };
-  app.innerHTML = views[view]();
+  const banner = updateAvailable ? '<button class="upd" data-act="apply-update">🔄 새 버전이 있어요. 눌러서 업데이트하세요</button>' : '';
+  app.innerHTML = banner + views[view]();
   renderTabs();
 }
 
@@ -851,6 +892,7 @@ document.addEventListener('click', (e) => {
     case 'retry-wrong': return startStudy(study.mode, study.scope, [...study.wrongIds], true);
     case 'flip': study.flipped = true; return render();
     case 'next-quiz': return answer(study.lastOk);
+    case 'apply-update': return applyUpdate();
     case 'code-save': return verifyCode();
     case 'bk-now': return backup.state === 'conflict' ? toast('먼저 아래에서 어떻게 할지 골라 주세요.') : (backup.dirty = true, pushBackup());
     case 'bk-restore': return restoreFromServer();
@@ -891,7 +933,7 @@ document.addEventListener('keydown', (e) => {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // 무료 서버가 잠들어 있으면 미리 깨워 둔다(사진을 찍을 즈음 준비되도록)
-fetch('/api/health', { cache: 'no-store' }).catch(() => {});
 render();
+checkForUpdate({ force: true });   // 서버 깨우기를 겸해 새 버전 확인
 if (loadNotice) toast(loadNotice);
 startupSync();

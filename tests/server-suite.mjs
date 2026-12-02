@@ -79,6 +79,22 @@ s = await startServer({ PORT: '3210', MOCK_EXTRACT: '1' });
 check('[인증확인] 테스트(MOCK) 모드는 확인을 건너뜀(ai=mock)', (await statusAi(3210)) === 'mock');
 s.kill();
 
+// ---- 앱 버전(새 버전 감지) ----
+s = await startServer({ PORT: '3211', MOCK_EXTRACT: '1' });
+const v1 = (await (await fetch('http://localhost:3211/api/health')).json()).version;
+const appJs = await (await fetch('http://localhost:3211/app.js')).text();
+check('[버전] health가 버전을 알려 줌(7자리 해시)', /^[0-9a-f]{7}$/.test(v1), v1);
+check('[버전] app.js에 같은 버전이 들어가고 자리표시자는 남지 않음', appJs.includes(`const APP_VERSION = '${v1}'`) && !appJs.includes("'__APP_VERSION__'"));
+s.kill();
+s = await startServer({ PORT: '3211', MOCK_EXTRACT: '1' });
+check('[버전] 서버를 다시 시작해도 같은 버전(파일이 같으면)', (await (await fetch('http://localhost:3211/api/health')).json()).version === v1);
+s.kill();
+s = await startServer({ PORT: '3211', MOCK_EXTRACT: '1', APP_VERSION: 'abc1234' });
+check('[버전] APP_VERSION 환경변수로 지정 가능', (await (await fetch('http://localhost:3211/api/health')).json()).version === 'abc1234' && (await (await fetch('http://localhost:3211/app.js')).text()).includes("'abc1234'"));
+const hdr = (await fetch('http://localhost:3211/app.js')).headers.get('cache-control');
+check('[버전] app.js는 항상 새로 확인하도록(no-cache)', hdr === 'no-cache', hdr);
+s.kill();
+
 // ---- 키 붙여 넣기 실수(앞뒤 공백·줄바꿈·따옴표) ----
 for (const [label, key] of [['앞 공백', ' sk-ant-api03-GOODKEY'], ['뒤 줄바꿈', 'sk-ant-api03-GOODKEY\n'], ['따옴표', '"sk-ant-api03-GOODKEY"']]) {
   s = await startServer({ PORT: '3206', ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: 'http://localhost:4999' });

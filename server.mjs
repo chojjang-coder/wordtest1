@@ -18,6 +18,18 @@ const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const DAILY_LIMIT = Number(process.env.DAILY_LIMIT || 10);
 const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const MAX_BODY = 8 * 1024 * 1024;
+
+// 앱 버전: 화면 파일 내용의 해시(배포할 때마다 달라지고, 서버가 다시 시작돼도 같다). 앱이 자기 버전과 비교해 새 버전을 알아챈다.
+async function computeAppVersion() {
+  if (process.env.APP_VERSION) return String(process.env.APP_VERSION).slice(0, 16);
+  const h = crypto.createHash('sha1');
+  for (const f of ['index.html', 'app.js', 'style.css', 'sw.js', 'manifest.webmanifest']) {
+    try { h.update(await fs.readFile(path.join(PUBLIC_DIR, f))); } catch {}
+  }
+  return h.digest('hex').slice(0, 7);
+}
+const APP_VERSION = await computeAppVersion();
+console.log(`앱 버전: ${APP_VERSION}`);
 const MAX_FAILS = 5;                 // 같은 주소에서 연속 오입력 허용 횟수
 const LOCK_MS = 15 * 60 * 1000;
 const GLOBAL_MAX_FAILS = 30;         // 주소와 상관없이 1시간 동안 허용하는 오입력 총합
@@ -231,7 +243,8 @@ async function serveStatic(req, res) {
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   try {
-    const data = await fs.readFile(file);
+    let data = await fs.readFile(file);
+    if (file === path.join(PUBLIC_DIR, 'app.js')) data = Buffer.from(data.toString('utf8').replace('__APP_VERSION__', APP_VERSION));
     const ext = path.extname(file);
     res.writeHead(200, {
       'content-type': MIME[ext] || 'application/octet-stream',
@@ -283,7 +296,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
 
-    if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true });
+    if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, version: APP_VERSION });
 
     if (url.pathname === '/api/backup' || url.pathname.startsWith('/api/backup/')) return await handleBackup(req, res, url);
 
