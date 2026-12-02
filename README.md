@@ -18,6 +18,7 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 | `DAILY_LIMIT` | 하루 사진 변환 횟수 (한국 시간 기준) | 10 |
 | `CLAUDE_MODEL` | 사진 인식 모델 | `claude-sonnet-5-5` |
 | `PORT` | 포트 | 3000 |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | 서버 자동 백업용 Upstash Redis 접속 값(없으면 백업 꺼짐). [DEPLOY.md](DEPLOY.md) 참고 | 없음 |
 | `TRUST_PROXY=1` | Render·Fly.io 등 프록시 뒤에 둘 때 켬(접속 코드 잠금이 실제 사용자 주소 기준으로 동작) | 꺼짐 |
 | `MOCK_EXTRACT=1` | 테스트용. API 호출 없이 예시 단어 반환 | 꺼짐 |
 
@@ -39,17 +40,19 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 3. 설정에서 접속 코드를 한 번 입력합니다.
 
 ## 개인정보
-- 단어·학습 기록은 폰(localStorage)에만 저장됩니다. 서버는 사진과 결과를 저장하지 않습니다.
-- 서버에 남는 것은 하루 사용 횟수(`data/usage.json`)뿐입니다.
+- 단어·학습 기록은 폰(localStorage)에 저장됩니다. 서버는 사진과 변환 결과를 저장하지 않습니다.
+- **서버 자동 백업을 켜면** 단어·뜻·단어장 이름·학습 기록이 Upstash에 복사됩니다(사진·이름 없음, 접속 코드로만 접근). 켜지 않으면 서버에 남는 것은 하루 사용 횟수(`data/usage.json`)뿐입니다.
 - 브라우저 데이터를 지우면 기록이 사라지므로 설정의 "내보내기"로 가끔 백업하세요.
 
 ## 점검용 시뮬레이션
 ```bash
-node tests/server-suite.mjs            # 서버 31개 항목 (가짜 Anthropic API 사용, 키 불필요)
+node tests/server-suite.mjs            # 서버 54개 항목 (가짜 Anthropic API 사용, 키 불필요)
 PORT=3113 DAILY_LIMIT=50 npm run dev:mock &          # 테스트용 서버 실행
 NODE_PATH=$(npm root -g) node tests/browser-sim.cjs   # 화면·학습 흐름 62개 항목 (Playwright 필요)
+NODE_PATH=$(npm root -g) node tests/backup-sim.cjs    # 서버 자동 백업 37개 항목 (가짜 Upstash 사용, 서버는 알아서 띄움)
 ```
 
 ## 구성
+- `backup.mjs` : 서버 자동 백업(Upstash REST). 충돌 검사(rev), 날짜별 사본 30일, 빈 단어장 거부
 - `server.mjs` : 정적 파일 + `/api/extract`(사진→단어) + `/api/status`. 접속 코드 확인, 오입력 5회 15분 잠금, 하루 횟수 제한
 - `public/app.js` : 화면, 복습 간격(1·3·7·14·30일), 점수·배지·연속 학습일, 발음(브라우저 TTS)

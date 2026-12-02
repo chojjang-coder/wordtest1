@@ -202,3 +202,9 @@ p { margin: 0 0 10px; }
 .stack { display: grid; gap: 10px; margin-top: 14px; }
 .study-title { text-align: center; margin: -6px 0 12px; }
 select.field { padding-right: 12px; }
+
+/* 서버 자동 백업 */
+.bk-status { margin: 8px 0 12px; }
+summary { cursor: pointer; }
+.btn { white-space: nowrap; }
+.row > .btn { padding-left: 8px; padding-right: 8px; }

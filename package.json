@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.mjs",
     "dev:mock": "MOCK_EXTRACT=1 ACCESS_CODE=test node server.mjs",
-    "test": "node tests/server-suite.mjs"
+    "test": "node tests/server-suite.mjs",
+    "test:backup": "node tests/backup-sim.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0"

@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
+import { createBackup, BackupError, MAX_BACKUP_BYTES } from './backup.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -182,16 +183,24 @@ const send = (res, status, obj) => {
   res.end(JSON.stringify(obj));
 };
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY, tooBig = '사진 용량이 너무 큽니다.') {
   return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
+    let size = 0, over = false, done = false; const chunks = [];
+    const finish = (fn, v) => { if (!done) { done = true; fn(v); } };
+    const err = () => Object.assign(new Error(tooBig), { status: 413 });
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { reject(Object.assign(new Error('사진 용량이 너무 큽니다.'), { status: 413 })); req.destroy(); return; }
+      if (size > max) {
+        over = true;
+        // 한도를 넘어도 연결을 끊지 않고 끝까지 읽어 버려야 413 안내를 돌려줄 수 있다(너무 크면 끊는다)
+        if (size > max * 4) { finish(reject, err()); req.destroy(); }
+        return;
+      }
       chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+    req.on('end', () => (over ? finish(reject, err()) : finish(resolve, Buffer.concat(chunks).toString('utf8'))));
+    req.on('error', (e) => finish(reject, e));
+    req.on('close', () => finish(reject, err()));
   });
 }
 
@@ -217,11 +226,47 @@ async function serveStatic(req, res) {
   }
 }
 
+// ---------- 서버 자동 백업 ----------
+const backup = createBackup({ url: process.env.UPSTASH_REDIS_REST_URL, token: process.env.UPSTASH_REDIS_REST_TOKEN });
+console.log(`서버 백업: ${backup.enabled ? '사용(Upstash Redis)' : '꺼짐 — UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN 이 없음'}`);
+
+async function handleBackup(req, res, url) {
+  const c = checkCode(req);
+  if (!c.ok) return send(res, c.status, { error: c.error });
+  try {
+    const sub = url.pathname.slice('/api/backup'.length);
+    if (req.method === 'GET' && sub === '/status') return send(res, 200, await backup.status());
+    if (!backup.enabled) return send(res, 501, { error: '서버 백업이 설정되지 않았어요.' });
+
+    if (req.method === 'GET' && sub === '') {
+      const rec = await backup.get(url.searchParams.get('snap'));
+      return rec ? send(res, 200, rec) : send(res, 404, { error: '저장된 백업이 없어요.' });
+    }
+    if (req.method === 'PUT' && sub === '') {
+      let body;
+      try { body = JSON.parse(await readBody(req, MAX_BACKUP_BYTES + 4096, '백업 용량이 너무 커요.')); }
+      catch (e) { return send(res, e.status || 400, { error: e.status === 413 ? e.message : '요청 형식이 올바르지 않아요.' }); }
+      const r = await backup.put(body.data, body.baseRev);
+      return r.conflict
+        ? send(res, 409, { error: '다른 기기에서 더 최근에 백업했어요.', meta: r.meta })
+        : send(res, 200, { meta: r.meta });
+    }
+    if (req.method === 'DELETE' && sub === '') { await backup.del(); return send(res, 200, { ok: true }); }
+    return send(res, 404, { error: '찾을 수 없습니다.' });
+  } catch (err) {
+    if (err instanceof BackupError) return send(res, err.status, { error: err.message });
+    console.error('backup error:', err?.message || err);
+    return send(res, 500, { error: '백업 중 오류가 났어요.' });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
 
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true });
+
+    if (url.pathname === '/api/backup' || url.pathname.startsWith('/api/backup/')) return await handleBackup(req, res, url);
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
       const c = checkCode(req);

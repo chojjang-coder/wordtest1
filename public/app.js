@@ -84,7 +84,7 @@ function load() {
   return emptyData();
 }
 let S = load();
-const save = () => store.set(LS_KEY, JSON.stringify(S));
+const save = () => { store.set(LS_KEY, JSON.stringify(S)); scheduleBackup(); };
 try { navigator.storage?.persist?.(); } catch {}
 
 const folderById = (id) => S.folders.find((f) => f.id === id);
@@ -509,8 +509,9 @@ function settingsView() {
     <div class="card"><b>하루 목표</b>
       <p class="sub">하루에 몇 개의 단어를 학습할까요?</p>
       <div class="row">${[5, 10, 15, 20].map((n) => `<button class="btn ${S.stats.goal === n ? 'primary' : ''}" data-goal="${n}">${n}개</button>`).join('')}</div></div>
-    <div class="card"><b>단어장 백업</b>
-      <p class="sub">폰을 바꾸거나 브라우저 데이터를 지우면 단어가 사라져요. 가끔 파일로 저장해 두세요. 단어장(폴더)도 함께 저장돼요.</p>
+    <div class="card" id="bk-card">${backupCardInner()}</div>
+    <div class="card"><b>파일로 백업</b>
+      <p class="sub">서버 백업과 별개로, 파일로도 저장해 둘 수 있어요. 단어장(폴더)도 함께 저장돼요.</p>
       <div class="row"><button class="btn" data-act="export">내보내기</button>
       <label class="btn" style="cursor:pointer">가져오기<input type="file" id="import" accept="application/json,.json" class="hidden"></label></div></div>
     <div class="card"><b>초기화</b><p class="sub">모든 단어장과 학습 기록을 지워요. 되돌릴 수 없어요.</p>
@@ -537,30 +538,36 @@ async function exportData() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// 가져온 데이터(이미 migrate된 것)를 지금 단어장에 합친다. 같은 이름의 단어장은 합치고, 단어장 안에서 같은 단어는 건너뛴다.
+function mergeData(d) {
+  const nameById = new Map(d.folders.map((f) => [f.id, f.name]));
+  let n = 0;
+  for (const w of d.words) {
+    const fname = nameById.get(w.folderId);
+    if (!fname) continue;
+    let f = S.folders.find((x) => x.name === fname);
+    if (!f) {
+      f = { id: uid(), name: fname, date: DATE_RE.test(fname.slice(0, 10)) ? fname.slice(0, 10) : today(), created: Date.now() };
+      S.folders.push(f);
+    }
+    if (folderWords(f.id).some((x) => norm(x.en) === norm(w.en))) continue;
+    S.words.push({ id: uid(), folderId: f.id, en: w.en, ko: w.ko, box: w.box, due: w.due, added: w.added, right: w.right, wrong: w.wrong });
+    n++;
+  }
+  if (d.stats?.days) {
+    for (const [k, v] of Object.entries(d.stats.days)) S.stats.days[k] = Math.max(S.stats.days[k] || 0, +v || 0);
+    for (const [k, v] of Object.entries(d.stats.goals || {})) if (S.stats.goals[k] === undefined && +v > 0) S.stats.goals[k] = +v;
+    S.stats.xp = Math.max(S.stats.xp, +d.stats.xp || 0);
+    for (const b of d.stats.badges || []) if (!S.stats.badges.includes(b)) S.stats.badges.push(b);
+  }
+  return n;
+}
+
 async function importData(file) {
   try {
     const d = migrate(JSON.parse(await file.text())); // 폴더가 없는 옛 백업은 날짜별 폴더로 정리해서 가져온다
     if (!d || !Array.isArray(d.words)) throw new Error();
-    const nameById = new Map(d.folders.map((f) => [f.id, f.name]));
-    let n = 0;
-    for (const w of d.words) {
-      const fname = nameById.get(w.folderId);
-      if (!fname) continue;
-      // 같은 이름의 단어장이 있으면 그 안에 합치고, 폴더 안에서 같은 단어는 건너뛴다
-      let f = S.folders.find((x) => x.name === fname);
-      if (!f) {
-        f = { id: uid(), name: fname, date: DATE_RE.test(fname.slice(0, 10)) ? fname.slice(0, 10) : today(), created: Date.now() };
-        S.folders.push(f);
-      }
-      if (folderWords(f.id).some((x) => norm(x.en) === norm(w.en))) continue;
-      S.words.push({ id: uid(), folderId: f.id, en: w.en, ko: w.ko, box: w.box, due: w.due, added: w.added, right: w.right, wrong: w.wrong });
-      n++;
-    }
-    if (d.stats?.days) {
-      for (const [k, v] of Object.entries(d.stats.days)) S.stats.days[k] = Math.max(S.stats.days[k] || 0, +v || 0);
-      for (const [k, v] of Object.entries(d.stats.goals || {})) if (S.stats.goals[k] === undefined && +v > 0) S.stats.goals[k] = +v;
-      S.stats.xp = Math.max(S.stats.xp, +d.stats.xp || 0);
-    }
+    const n = mergeData(d);
     save(); checkBadges(); save(); toast(`${n}개를 가져왔어요.`); render();
   } catch { toast('가져올 수 없는 파일이에요.'); }
 }
@@ -576,10 +583,192 @@ async function verifyCode() {
     if (!res.ok) throw new Error(d.error);
     scan.remaining = d.remaining;
     msg.textContent = `✅ 확인됐어요. 오늘 남은 변환 횟수: ${d.remaining}장`;
+    startupSync();                                        // 코드를 넣으면 서버 백업 확인(폰이 비어 있으면 자동 복원)
   } catch (e) {
     msg.textContent = '⚠️ ' + (e.message || '서버에 연결할 수 없어요.');
   }
 }
+
+/* ---------- 서버 자동 백업 ---------- */
+// 이 기기의 단어장을 서버에 복사해 둔다. 폰의 저장 공간이 지워져도 접속 코드만 다시 입력하면 되살아난다.
+//  - 빈 단어장은 절대 올리지 않는다(서버의 좋은 백업을 덮어쓰지 않기 위해)
+//  - 다른 기기가 더 최근에 올렸다면 덮어쓰지 않고 사용자가 고르게 한다(rev 번호로 확인)
+const SYNC_KEY = 'wordsnap.sync';
+const BACKUP_DELAY_MS = 15000;
+const RECHECK_MS = 10 * 60 * 1000;
+function loadSync() { try { return Object.assign({ rev: 0, lastOk: null, pendingDelete: false }, JSON.parse(store.get(SYNC_KEY) || '{}')); } catch { return { rev: 0, lastOk: null, pendingDelete: false }; } }
+let sync = loadSync();
+const saveSync = () => store.set(SYNC_KEY, JSON.stringify(sync));
+// state: idle | ok | syncing | offline | error | conflict | disabled
+const backup = { enabled: null, state: 'idle', meta: null, snaps: [], conflict: null, err: '', dirty: false, pushing: false, again: false, timer: null, lastCheck: 0 };
+const hasData = () => S.words.length > 0 || S.folders.length > 0;
+
+async function api(path, { method = 'GET', body, keepalive = false, timeout = 75000 } = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeout); // 잠든 무료 서버가 깨어나는 시간(50초 이상)을 기다려 준다
+  try {
+    const res = await fetch(path, {
+      method, keepalive, signal: ctl.signal,
+      headers: { 'x-access-code': store.get(CODE_KEY) || '', ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, json };
+  } finally { clearTimeout(t); }
+}
+
+function backupChanged() {
+  const el = document.getElementById('bk-card');
+  if (el && view === 'settings') el.innerHTML = backupCardInner();
+}
+function setBackup(state, extra = {}) { backup.state = state; Object.assign(backup, extra); backupChanged(); }
+
+function scheduleBackup() {
+  backup.dirty = true;
+  if (backup.enabled !== true) return;       // 아직 서버 상태를 모르면 확인이 끝난 뒤에 올린다
+  clearTimeout(backup.timer);
+  backup.timer = setTimeout(() => pushBackup(), BACKUP_DELAY_MS);
+}
+
+async function pushBackup({ keepalive = false } = {}) {
+  clearTimeout(backup.timer);
+  if (backup.enabled !== true || backup.state === 'conflict' || !store.get(CODE_KEY)) return;
+  if (!hasData()) return;                    // 빈 단어장은 올리지 않는다
+  if (backup.pushing) { backup.again = true; return; }
+  backup.pushing = true; backup.dirty = false; setBackup('syncing');
+  try {
+    const small = JSON.stringify(S).length < 60000; // keepalive 요청은 본문 64KB 제한이 있다
+    const r = await api('/api/backup', { method: 'PUT', body: { baseRev: sync.rev, data: S }, keepalive: keepalive && small });
+    if (r.ok) {
+      sync.rev = r.json.meta.rev; sync.lastOk = r.json.meta.updatedAt; saveSync();
+      setBackup('ok', { meta: r.json.meta, err: '' });
+    } else if (r.status === 409) {
+      setBackup('conflict', { conflict: r.json.meta, dirty: true });
+    } else {
+      backup.dirty = true;
+      setBackup(r.status >= 500 ? 'offline' : 'error', { err: r.json.error || '백업하지 못했어요.' });
+      if (r.status >= 500) retrySoon();
+    }
+  } catch { backup.dirty = true; setBackup('offline'); retrySoon(); }
+  finally {
+    backup.pushing = false;
+    if (backup.again) { backup.again = false; scheduleBackup(); }
+  }
+}
+function retrySoon() { clearTimeout(backup.timer); backup.timer = setTimeout(() => pushBackup(), 60000); }
+
+// 앱을 열 때·접속 코드를 넣을 때: 서버 상태를 보고 올릴지, 되살릴지, 충돌인지 정한다
+async function startupSync() {
+  backup.lastCheck = Date.now();
+  if (!store.get(CODE_KEY)) return backupChanged();
+  try {
+    if (sync.pendingDelete) { // '전체 삭제' 때 서버 백업을 못 지웠다면 먼저 지운다
+      const d = await api('/api/backup', { method: 'DELETE' });
+      if (d.ok || d.status === 501) { sync = { rev: 0, lastOk: null, pendingDelete: false }; saveSync(); }
+    }
+    const r = await api('/api/backup/status');
+    if (!r.ok) return setBackup(r.status >= 500 ? 'offline' : 'error', { err: r.json.error || '' });
+    if (!r.json.enabled) return setBackup('disabled', { enabled: false });
+    backup.enabled = true; backup.snaps = r.json.snaps || [];
+    const meta = r.json.meta;
+    if (!meta) {                                   // 서버에 백업이 아직 없음
+      sync.rev = 0; saveSync();
+      setBackup('ok', { meta: null });
+      if (hasData()) pushBackup();
+      return;
+    }
+    backup.meta = meta;
+    if (!hasData()) return restoreFromServer({ auto: true });          // 폰이 비어 있음 → 자동 복원
+    if (sync.rev === meta.rev) { setBackup('ok', { meta }); if (backup.dirty) pushBackup(); return; }
+    setBackup('conflict', { conflict: meta });                         // 이 기기와 서버가 서로 다름
+  } catch { setBackup('offline'); }
+}
+
+async function restoreFromServer({ auto = false, snap = null } = {}) {
+  try {
+    const r = await api('/api/backup' + (snap ? `?snap=${encodeURIComponent(snap)}` : ''));
+    if (r.status === 404) return toast('저장된 백업이 없어요.');
+    if (!r.ok) return toast(r.json.error || '복원하지 못했어요.');
+    const d = migrate(r.json.data);
+    if (!d.words.length && !d.folders.length) return toast('백업이 비어 있어요.');
+    if (!auto && hasData() && !confirm(`이 기기의 단어장을 ${snap ? snap + ' 날짜의 ' : ''}서버 백업(단어 ${d.words.length}개)으로 바꿀까요? 지금 이 기기의 내용은 사라져요.`)) return;
+    S = d; study = null; openFolder = null;
+    store.set(LS_KEY, JSON.stringify(S));
+    const latest = snap ? (backup.meta?.rev ?? 0) : r.json.rev;      // 날짜 사본을 되살리면, 서버 최신 번호를 기준으로 이어서 올린다
+    sync.rev = latest; sync.lastOk = snap ? sync.lastOk : r.json.updatedAt; saveSync();
+    backup.dirty = false; backup.conflict = null;
+    setBackup('ok', { meta: snap ? backup.meta : { rev: r.json.rev, updatedAt: r.json.updatedAt, words: d.words.length, folders: d.folders.length } });
+    toast(auto ? `서버 백업에서 단어 ${d.words.length}개를 되살렸어요.` : '서버 백업으로 바꿨어요.');
+    render();
+    if (snap) { backup.dirty = true; pushBackup(); }
+  } catch { toast('서버에 연결하지 못했어요.'); }
+}
+
+async function resolveConflict(how) {
+  try {
+    if (how === 'replace') return await restoreFromServer();
+    const r = await api('/api/backup');
+    if (!r.ok) return toast(r.json.error || '서버 백업을 가져오지 못했어요.');
+    if (how === 'merge') {
+      const n = mergeData(migrate(r.json.data));
+      store.set(LS_KEY, JSON.stringify(S)); checkBadges(); store.set(LS_KEY, JSON.stringify(S));
+      toast(`서버 백업에서 ${n}개를 합쳤어요.`);
+    }
+    sync.rev = r.json.rev; saveSync();                                // 'overwrite'는 합치지 않고 번호만 맞춘다
+    backup.conflict = null; backup.state = 'idle'; render();
+    pushBackup();
+  } catch { toast('서버에 연결하지 못했어요.'); }
+}
+
+async function deleteServerBackup() {
+  if (!store.get(CODE_KEY) || backup.enabled === false) return;
+  try {
+    const r = await api('/api/backup', { method: 'DELETE' });
+    if (r.ok || r.status === 501) { sync = { rev: 0, lastOk: null, pendingDelete: false }; setBackup('ok', { meta: null }); }
+    else sync.pendingDelete = true;
+  } catch { sync.pendingDelete = true; }
+  saveSync();
+}
+
+const fmtWhen = (iso) => { try { return new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+function backupStatusText() {
+  if (!store.get(CODE_KEY)) return '접속 코드를 먼저 입력하면 자동 백업이 켜져요.';
+  switch (backup.state) {
+    case 'disabled': return '서버 백업이 아직 설정되지 않았어요. (보호자: DEPLOY.md의 "자동 백업" 참고)';
+    case 'syncing': return '백업 중…';
+    case 'conflict': return '⚠️ 다른 기기에서 더 최근에 백업한 내용이 있어요. 어떻게 할지 골라 주세요.';
+    case 'offline': return '⚠️ 서버에 연결하지 못했어요. 연결되면 자동으로 다시 백업해요.';
+    case 'error': return '⚠️ ' + (backup.err || '백업하지 못했어요.');
+    case 'ok': return backup.meta
+      ? `✅ 마지막 백업 ${fmtWhen(backup.meta.updatedAt)} · 단어 ${backup.meta.words}개 · 단어장 ${backup.meta.folders}개${backup.dirty ? ' (바뀐 내용은 곧 백업돼요)' : ''}`
+      : '서버에 아직 백업이 없어요. 단어를 저장하면 자동으로 올려요.';
+    default: return '확인 중…';
+  }
+}
+function backupCardInner() {
+  const off = backup.state === 'disabled' || !store.get(CODE_KEY);
+  return `<b>서버 자동 백업</b>
+    <p class="sub">단어장이 바뀌면 서버에 자동으로 복사해 둬요. 폰의 저장 공간이 지워져도 접속 코드만 다시 입력하면 되살려 줘요.</p>
+    <p class="sub bk-status" id="bk-status">${esc(backupStatusText())}</p>
+    ${backup.state === 'conflict' ? `<div class="stack" style="margin-top:0">
+        <button class="btn primary block" data-act="bk-merge">합치기 (서버 것 + 이 기기 것)</button>
+        <button class="btn block" data-act="bk-replace">서버 것으로 바꾸기</button>
+        <button class="btn block" data-act="bk-overwrite">이 기기 것으로 덮어쓰기</button></div>` : ''}
+    ${off ? '' : `<div class="row" style="margin-top:6px">
+        <button class="btn" data-act="bk-now">지금 백업</button>
+        <button class="btn" data-act="bk-restore">서버에서 복원</button></div>
+      ${backup.snaps.length ? `<details style="margin-top:10px"><summary class="sub">이전 날짜 백업으로 복원</summary>
+        <select id="bk-snap" class="field" style="margin:8px 0">${backup.snaps.map((x) => `<option value="${esc(x.date)}">${esc(x.date)} · 단어 ${x.words}개</option>`).join('')}</select>
+        <button class="btn block small" data-act="bk-restore-snap">선택한 날짜로 복원</button></details>` : ''}`}`;
+}
+
+function flushBackup() { if (backup.dirty && backup.enabled === true) pushBackup({ keepalive: true }); }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushBackup();
+  else if (Date.now() - backup.lastCheck > RECHECK_MS) startupSync();  // 오래 둔 뒤 다시 열면 상태 재확인(무료 저장소가 쉬지 않게 하는 효과도 있음)
+});
+window.addEventListener('pagehide', flushBackup);
+window.addEventListener('online', () => { if (backup.dirty) scheduleBackup(); });
 
 /* ---------- 렌더·이벤트 ---------- */
 function render() {
@@ -594,6 +783,7 @@ function go(v) {
   if (v === 'words') openFolder = null;                       // 단어장 탭을 누르면 폴더 목록으로
   view = v; scan.err = scan.phase === 'pick' ? '' : scan.err;
   render(); window.scrollTo(0, 0);
+  if (v === 'settings' && store.get(CODE_KEY) && backup.enabled !== false) startupSync(); // 설정을 열면 서버 상태를 새로 확인
 }
 
 function openFolderView(id) {
@@ -660,11 +850,18 @@ document.addEventListener('click', (e) => {
     case 'flip': study.flipped = true; return render();
     case 'next-quiz': return answer(study.lastOk);
     case 'code-save': return verifyCode();
+    case 'bk-now': return backup.state === 'conflict' ? toast('먼저 아래에서 어떻게 할지 골라 주세요.') : (backup.dirty = true, pushBackup());
+    case 'bk-restore': return restoreFromServer();
+    case 'bk-restore-snap': return restoreFromServer({ snap: document.getElementById('bk-snap')?.value });
+    case 'bk-merge': return resolveConflict('merge');
+    case 'bk-replace': return resolveConflict('replace');
+    case 'bk-overwrite': return resolveConflict('overwrite');
     case 'export': return exportData();
     case 'reset':
-      if (confirm('모든 단어장과 학습 기록을 지울까요? 되돌릴 수 없어요.')) {
+      if (confirm('모든 단어장과 학습 기록을 지울까요?\n서버에 있는 최신 백업도 함께 지워져요. (날짜별 백업은 30일 동안 남아 있어요)\n되돌릴 수 없어요.')) {
         const goal = S.stats.goal;
         S = emptyData(); S.stats.goal = goal; study = null; openFolder = null; save(); toast('전체 삭제했어요.'); render();
+        deleteServerBackup();
       }
   }
 });
@@ -695,3 +892,4 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 fetch('/api/health', { cache: 'no-store' }).catch(() => {});
 render();
 if (loadNotice) toast(loadNotice);
+startupSync();

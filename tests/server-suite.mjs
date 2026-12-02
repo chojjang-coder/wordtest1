@@ -13,6 +13,8 @@ async function startServer(env) {
   let log = ''; p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d));
   await sleep(900);
   p.getLog = () => log;
+  // 이전 실행이 남긴 옛 서버에 연결해 엉뚱한 결과를 내는 일을 막는다
+  if (/EADDRINUSE/.test(log)) { console.error(`포트 ${env.PORT}가 이미 사용 중입니다. 남은 서버를 종료한 뒤 다시 실행하세요: pkill -f "node server.mjs"`); process.exit(2); }
   return p;
 }
 const alive = async (port) => { try { return (await fetch(`http://localhost:${port}/api/status`, { headers: { 'x-access-code': 'test' } })).status === 200; } catch { return false; } };
@@ -113,6 +115,95 @@ s = await startServer({ PORT: '3205', MOCK_EXTRACT: '1' });
 const h = await fetch('http://localhost:3205/api/health');
 check('[배포] /api/health 응답(코드 없이)', h.status === 200, `HTTP ${h.status}`);
 s.kill();
+
+// ---- 그룹 E: 서버 자동 백업 (가짜 Upstash) ----
+const up = spawn('node', [`${APP}/tests/fake-upstash.cjs`], { stdio: 'ignore' });
+await sleep(400);
+const U = 'http://localhost:4997';
+const upPost = (p, o) => fetch(U + p, { method: 'POST', body: JSON.stringify(o) });
+const upDump = async () => (await fetch(U + '/__dump')).json();
+const bk = (port, method, p = '', body, code = 'test') => fetch(`http://localhost:${port}/api/backup${p}`, {
+  method, headers: { 'x-access-code': code, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+const D = (n, extra = {}) => ({ version: 2, folders: [{ id: 'f1', name: '2026-12-02-1', date: '2026-12-02', created: 1 }],
+  words: Array.from({ length: n }, (_, i) => ({ id: 'w' + i, folderId: 'f1', en: 'word' + i, ko: '뜻' + i, box: 0, due: '2026-12-02', added: '2026-12-02', right: 0, wrong: 0 })), stats: { xp: 0, days: {}, goals: {}, badges: [], goal: 10 }, ...extra });
+
+// 설정이 없으면 꺼짐으로 안내
+s = await startServer({ PORT: '3207', MOCK_EXTRACT: '1' });
+let r = await bk(3207, 'GET', '/status'); let j = await r.json();
+check('[백업] 저장소 설정이 없으면 enabled:false', r.status === 200 && j.enabled === false, JSON.stringify(j));
+r = await bk(3207, 'PUT', '', { baseRev: 0, data: D(2) });
+check('[백업] 설정이 없을 때 저장 요청은 안내와 함께 거부(501)', r.status === 501, `HTTP ${r.status}`);
+s.kill();
+
+await upPost('/__reset', {});
+const BENV = { PORT: '3208', MOCK_EXTRACT: '1', UPSTASH_REDIS_REST_URL: U, UPSTASH_REDIS_REST_TOKEN: 'tok-test' };
+s = await startServer(BENV);
+check('[백업] 시작 기록: 사용 중 표시, 토큰 값은 기록하지 않음', s.getLog().includes('서버 백업: 사용') && !s.getLog().includes('tok-test'));
+
+r = await bk(3208, 'GET', '/status', undefined, 'wrong');
+check('[백업] 접속 코드 없이는 상태도 볼 수 없음(401)', r.status === 401);
+r = await bk(3208, 'GET'); 
+check('[백업] 백업이 없을 때 조회 → 404 안내', r.status === 404 && (await r.json()).error.includes('없어요'));
+
+r = await bk(3208, 'PUT', '', { baseRev: 0, data: D(3) }); j = await r.json();
+check('[백업] 첫 저장 → rev 1, 단어 3개·폴더 1개 기록', r.status === 200 && j.meta.rev === 1 && j.meta.words === 3 && j.meta.folders === 1, JSON.stringify(j.meta));
+r = await bk(3208, 'GET'); j = await r.json();
+check('[백업] 저장한 내용 그대로 조회', r.status === 200 && j.rev === 1 && j.data.words.length === 3 && j.data.words[2].ko === '뜻2');
+
+r = await bk(3208, 'PUT', '', { baseRev: 0, data: D(5) }); j = await r.json();
+check('[백업] 오래된 번호(baseRev 0)로 덮어쓰려 하면 충돌(409), 서버 내용 유지', r.status === 409 && j.meta.rev === 1 && (await (await bk(3208, 'GET')).json()).data.words.length === 3, `HTTP ${r.status}`);
+r = await bk(3208, 'PUT', '', { baseRev: 1, data: D(5) }); j = await r.json();
+check('[백업] 최신 번호(baseRev 1)로는 저장 → rev 2', r.status === 200 && j.meta.rev === 2 && j.meta.words === 5);
+
+r = await bk(3208, 'PUT', '', { baseRev: 2, data: D(0, { folders: [] }) });
+check('[백업] 빈 단어장은 저장 거부(서버 백업을 지우지 않도록, 400)', r.status === 400 && (await bk(3208, 'GET').then((x) => x.json())).data.words.length === 5);
+r = await bk(3208, 'PUT', '', { baseRev: 2, data: { words: 'x' } });
+check('[백업] 형식이 틀린 데이터는 거부(400)', r.status === 400);
+const bigData = D(1); bigData.words[0].en = 'x'.repeat(900 * 1024);
+r = await bk(3208, 'PUT', '', { baseRev: 2, data: bigData });
+check('[백업] 너무 큰 데이터는 거부(413)', r.status === 413, `HTTP ${r.status}`);
+r = await bk(3208, 'PUT', '', { baseRev: 2, data: D(1) });
+check('[백업] 거부된 요청 뒤에도 서버가 정상', (await fetch('http://localhost:3208/api/health')).status === 200);
+await bk(3208, 'PUT', '', { baseRev: 3, data: D(5) });   // 3: 위 성공 저장 1건 이후 상태 맞추기
+
+// 날짜가 바뀐 뒤 첫 저장 → 전날 상태가 사본으로 남는다
+const dump0 = await upDump();
+const metaNow = JSON.parse(dump0['wordsnap:v1:meta']); const latestNow = dump0['wordsnap:v1:latest'];
+const yMeta = { ...metaNow, updatedAt: '2026-11-20T03:00:00.000Z' };
+await upPost('/__seed', { key: 'wordsnap:v1:meta', value: JSON.stringify(yMeta) });
+await upPost('/__seed', { key: 'wordsnap:v1:latest', value: JSON.stringify({ ...JSON.parse(latestNow), updatedAt: yMeta.updatedAt }) });
+r = await bk(3208, 'PUT', '', { baseRev: yMeta.rev, data: D(7) }); j = await r.json();
+check('[백업] 날짜가 바뀐 뒤 첫 저장 성공', r.status === 200 && j.meta.words === 7);
+r = await bk(3208, 'GET', '/status'); j = await r.json();
+check('[백업] 전날 상태가 날짜별 사본으로 남음(목록에 2026-11-20)', j.snaps.length === 1 && j.snaps[0].date === '2026-11-20' && j.snaps[0].words === yMeta.words, JSON.stringify(j.snaps));
+r = await bk(3208, 'GET', '?snap=2026-11-20'); j = await r.json();
+check('[백업] 사본 조회: 전날 단어 수 그대로, 최신본은 영향 없음', r.status === 200 && j.data.words.length === yMeta.words && (await (await bk(3208, 'GET')).json()).data.words.length === 7, `사본 ${j.data?.words?.length}개`);
+r = await bk(3208, 'GET', '?snap=../etc');
+check('[백업] 잘못된 사본 날짜 형식은 거부(400)', r.status === 400);
+r = await bk(3208, 'GET', '?snap=2020-01-01');
+check('[백업] 없는 사본은 404', r.status === 404);
+const dumpKeys = Object.keys(await upDump()).sort();
+check('[백업] 저장소 키 구성(latest·meta·snap·snapindex)', dumpKeys.join() === ['wordsnap:v1:idx'.replace('idx', 'latest'), 'wordsnap:v1:meta', 'wordsnap:v1:snap:2026-11-20', 'wordsnap:v1:snapindex'].sort().join(), dumpKeys.join());
+
+r = await bk(3208, 'DELETE'); 
+const afterDel = await bk(3208, 'GET');
+check('[백업] 삭제하면 최신 백업이 사라지고, 날짜별 사본은 남음', r.status === 200 && afterDel.status === 404 && (await (await bk(3208, 'GET', '?snap=2026-11-20')).json()).data.words.length === yMeta.words);
+r = await bk(3208, 'PUT', '', { baseRev: 0, data: D(2) }); j = await r.json();
+check('[백업] 삭제 뒤 새로 시작(baseRev 0)하면 rev 1부터', r.status === 200 && j.meta.rev === 1);
+
+// 저장소가 죽었을 때
+await upPost('/__fail', { mode: 'down' });
+r = await bk(3208, 'PUT', '', { baseRev: 1, data: D(2) }); j = await r.json();
+check('[백업] 저장소 연결 실패 → 안내(502), 서버는 계속 동작', r.status === 502 && j.error.includes('연결하지 못했어요') && (await fetch('http://localhost:3208/api/health')).status === 200, j.error);
+await upPost('/__fail', { mode: 'ok' });
+s.kill();
+
+// 토큰이 틀린 경우: 토큰 값은 응답·기록에 드러나지 않는다
+s = await startServer({ ...BENV, UPSTASH_REDIS_REST_TOKEN: 'secret-wrong-token-123' });
+r = await bk(3208, 'PUT', '', { baseRev: 0, data: D(2) }); const txt = await r.text();
+check('[백업] 저장소 토큰이 틀리면 안내(502) + 토큰 값은 응답·기록에 노출 안 됨', r.status === 502 && txt.includes('접속 정보') && !txt.includes('secret-wrong-token') && !s.getLog().includes('secret-wrong-token'), txt.slice(0, 80));
+s.kill();
+up.kill();
 
 fake.kill();
 console.log(`\n서버 합계: ${R.filter(Boolean).length}/${R.length} 통과`);
