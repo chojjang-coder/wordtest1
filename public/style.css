@@ -211,3 +211,8 @@ summary { cursor: pointer; }
 
 /* 새 버전 안내 */
 .upd { display: block; width: 100%; margin-bottom: 12px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 700; cursor: pointer; }
+
+/* 서버 상태 */
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.kv span { color: var(--sub); }
+.kv b { text-align: right; overflow-wrap: anywhere; }

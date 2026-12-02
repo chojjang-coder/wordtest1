@@ -69,18 +69,19 @@ const wsHint = () => !WORKSPACE_ID && !API_KEY.startsWith('sk-ant-api')
 // 시작할 때 Anthropic에 실제로 인증해 본다. 사진 변환과 같은 messages 경로의 '토큰 수 세기'(비용 없음)를 쓴다.
 // (모델 조회만으로는 개인 키처럼 경로마다 조건이 다른 키를 가려내지 못한다.) 키 값은 기록하지 않고 결과만 남긴다.
 let aiState = MOCK ? 'mock' : 'unknown'; // ok | bad | unknown | mock
+let aiCode = null;                         // 거부됐을 때의 HTTP 상태 코드(화면에 보여 줌)
 let aiCheckedAt = 0;
 async function checkAiKey() {
   if (MOCK) return;
   aiCheckedAt = Date.now();
   try {
     await client.messages.countTokens({ model: MODEL, messages: [{ role: 'user', content: 'ping' }] }, { timeout: 15000, maxRetries: 0 });
-    aiState = 'ok';
+    aiState = 'ok'; aiCode = null;
     console.log(`API 키 인증 확인: 성공 (messages 경로, 모델 ${MODEL} 사용 가능)`);
   } catch (e) {
     const st = e?.status;
-    if (st === 401 || st === 403) { aiState = 'bad'; console.error(`API 키 인증 확인: 실패 (HTTP ${st}) — 이 키로는 사진 변환을 할 수 없어요. 키 값이나 종류를 확인하세요${wsHint()}`); }
-    else if (st === 404) { aiState = 'bad'; console.error(`API 키 인증 확인: 모델 ${MODEL}을(를) 찾을 수 없어요 (HTTP 404) — CLAUDE_MODEL 값을 확인하세요`); }
+    if (st === 401 || st === 403) { aiState = 'bad'; aiCode = st; console.error(`API 키 인증 확인: 실패 (HTTP ${st}) — 이 키로는 사진 변환을 할 수 없어요. 키 값이나 종류를 확인하세요${wsHint()}`); }
+    else if (st === 404) { aiState = 'bad'; aiCode = 404; console.error(`API 키 인증 확인: 모델 ${MODEL}을(를) 찾을 수 없어요 (HTTP 404) — CLAUDE_MODEL 값을 확인하세요`); }
     else { aiState = 'unknown'; console.error(`API 키 인증 확인: 확인하지 못함 (${st || e?.name || '연결 오류'}) — 잠시 후 다시 확인해요${st >= 400 && st < 500 ? wsHint() : ''}`); }
   }
 }
@@ -316,7 +317,7 @@ const server = http.createServer(async (req, res) => {
       if (!c.ok) return send(res, c.status, { error: c.error });
       const u = currentUsage();
       if (aiState !== 'ok' && aiState !== 'mock' && Date.now() - aiCheckedAt > 60000) checkAiKey(); // 아직 확인 못 했거나 실패면 가끔 다시 확인
-      return send(res, 200, { limit: DAILY_LIMIT, remaining: Math.max(0, DAILY_LIMIT - u.count), ai: aiState });
+      return send(res, 200, { limit: DAILY_LIMIT, remaining: Math.max(0, DAILY_LIMIT - u.count), ai: aiState, aiCode, backup: backup.enabled, version: APP_VERSION });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/extract') {
@@ -351,7 +352,7 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         u.count = Math.max(0, u.count - 1); await saveUsage(); // 실패한 요청은 횟수에서 제외
         console.error('extract error:', err?.status || '', err?.message || err);
-        if (err?.status === 401 || err?.status === 403) { aiState = 'bad'; console.error(`사진 변환 중 인증 거부(HTTP ${err.status})${wsHint()}`); }
+        if (err?.status === 401 || err?.status === 403) { aiState = 'bad'; aiCode = err.status; console.error(`사진 변환 중 인증 거부(HTTP ${err.status})${wsHint()}`); }
         const status = err?.userFacing ? err.status : 502;
         // 원인을 구분할 수 있게 하되, 영문 기술 메시지는 그대로 보여 주지 않는다
         const msg = err?.userFacing ? err.message

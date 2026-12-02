@@ -514,6 +514,7 @@ function settingsView() {
     <div class="card"><b>하루 목표</b>
       <p class="sub">하루에 몇 개의 단어를 학습할까요?</p>
       <div class="row">${[5, 10, 15, 20].map((n) => `<button class="btn ${S.stats.goal === n ? 'primary' : ''}" data-goal="${n}">${n}개</button>`).join('')}</div></div>
+    <div class="card" id="srv-card">${serverCardInner()}</div>
     <div class="card" id="bk-card">${backupCardInner()}</div>
     <div class="card"><b>파일로 백업</b>
       <p class="sub">서버 백업과 별개로, 파일로도 저장해 둘 수 있어요. 단어장(폴더)도 함께 저장돼요.</p>
@@ -591,8 +592,9 @@ async function verifyCode() {
     const d = await res.json();
     if (!res.ok) throw new Error(d.error);
     scan.remaining = d.remaining;
+    serverInfo = d; refreshServerCard();
     msg.textContent = d.ai === 'bad'
-      ? '⚠️ 접속 코드는 맞지만, 사진 변환용 AI 키에 문제가 있어요. 보호자에게 알려 주세요.'
+      ? `⚠️ 접속 코드는 맞지만, 사진 변환용 AI 키에 문제가 있어요${d.aiCode ? ` (오류 ${d.aiCode})` : ''}. 보호자에게 알려 주세요.`
       : `✅ 확인됐어요. 오늘 남은 변환 횟수: ${d.remaining}장`;
     startupSync();                                        // 코드를 넣으면 서버 백업 확인(폰이 비어 있으면 자동 복원)
   } catch (e) {
@@ -781,6 +783,33 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', flushBackup);
 window.addEventListener('online', () => { if (backup.dirty) scheduleBackup(); });
 
+/* ---------- 서버 상태(보호자용 진단) ---------- */
+// 설정 화면에서 AI 키·서버 백업·앱 버전이 정상인지 바로 볼 수 있게 한다(Render 로그를 열지 않아도 되도록).
+let serverInfo = null;
+function serverCardInner() {
+  const i = serverInfo;
+  const row = (label, val) => `<div class="kv"><span>${label}</span><b>${esc(val)}</b></div>`;
+  if (!store.get(CODE_KEY)) return `<b>서버 상태</b><p class="sub">접속 코드를 입력하면 서버 상태가 보여요.</p>`;
+  if (!i) return `<b>서버 상태</b><p class="sub">확인 중… (서버가 잠들어 있으면 1분 가까이 걸려요)</p>`;
+  if (i.error) return `<b>서버 상태</b><p class="sub">⚠️ ${esc(i.error)}</p>`;
+  const ai = i.ai === 'ok' ? '✅ 정상' : i.ai === 'mock' ? '테스트 모드' : i.ai === 'bad' ? `⚠️ 거부됨${i.aiCode ? ` (오류 ${i.aiCode})` : ''}` : '확인하지 못함';
+  const sameVer = i.version && i.version === APP_VERSION;
+  return `<b>서버 상태</b><p class="sub">문제가 있으면 이 화면을 보호자에게 보여 주세요.</p>
+    ${row('사진 변환용 AI 키', ai)}
+    ${row('서버 자동 백업', i.backup ? '✅ 켜짐' : '꺼짐 (Upstash 값 없음)')}
+    ${row('앱 버전', IS_DEV_BUILD ? '개발용' : APP_VERSION)}
+    ${row('서버 버전', (i.version || '?') + (sameVer ? ' ✅ 같음' : ' ⚠️ 다름'))}`;
+}
+function refreshServerCard() { const el = document.getElementById('srv-card'); if (el && view === 'settings') el.innerHTML = serverCardInner(); }
+async function refreshServerInfo() {
+  if (!store.get(CODE_KEY)) return refreshServerCard();
+  try {
+    const r = await api('/api/status', { timeout: 30000 });
+    serverInfo = r.ok ? r.json : { error: r.json.error || '서버 상태를 확인하지 못했어요.' };
+  } catch { serverInfo = { error: '서버에 연결하지 못했어요.' }; }
+  refreshServerCard();
+}
+
 /* ---------- 새 버전 확인·업데이트 ---------- */
 // 아이폰 홈 화면 앱은 완전히 종료하지 않으면 옛 화면이 메모리에 남아 있어, 새 파일을 받아도 적용되지 않는다.
 // 그래서 앱을 열거나 다시 돌아올 때 서버의 버전과 비교하고, 다르면 업데이트한다(저장된 단어는 그대로).
@@ -826,7 +855,7 @@ function go(v) {
   if (v === 'words') openFolder = null;                       // 단어장 탭을 누르면 폴더 목록으로
   view = v; scan.err = scan.phase === 'pick' ? '' : scan.err;
   render(); window.scrollTo(0, 0);
-  if (v === 'settings' && store.get(CODE_KEY) && backup.enabled !== false) startupSync(); // 설정을 열면 서버 상태를 새로 확인
+  if (v === 'settings' && store.get(CODE_KEY)) { refreshServerInfo(); if (backup.enabled !== false) startupSync(); } // 설정을 열면 서버 상태를 새로 확인
 }
 
 function openFolderView(id) {

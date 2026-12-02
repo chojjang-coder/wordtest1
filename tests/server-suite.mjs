@@ -65,6 +65,8 @@ await scenario('modelcheck401');
 s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-usr-SECRETPART-abcdefghijklmnopqrstuvwxyz', ...FK });
 const lg = s.getLog();
 check('[인증확인] 거부된 키: 기록에 "실패 (HTTP 401)", 상태 ai=bad', lg.includes('API 키 인증 확인: 실패 (HTTP 401)') && (await statusAi(3210)) === 'bad', lg.split('\n').find((l) => l.includes('인증 확인')) || '');
+const stFull = await (await fetch('http://localhost:3210/api/status', { headers: { 'x-access-code': 'test' } })).json();
+check('[진단] /api/status에 ai·거부 코드·백업 여부·버전 포함', stFull.ai === 'bad' && stFull.aiCode === 401 && stFull.backup === false && /^[0-9a-f]{7}$/.test(stFull.version), JSON.stringify({ ai: stFull.ai, aiCode: stFull.aiCode, backup: stFull.backup, version: stFull.version }));
 check('[인증확인] 키 종류는 앞부분(sk-ant-usr-…)만 기록, 키 값은 기록하지 않음, "사용 불가"로 단정하지 않음', lg.includes('sk-ant-usr-…') && !lg.includes('SECRETPART') && !lg.includes('사용 불가'), lg.split('\n').find((l) => l.includes('키 확인')) || '');
 s.kill();
 // 워크스페이스에 묶이지 않은 개인 키: 헤더가 없으면 거부, 환경변수로 지정하면 통과(조회·사진 변환 요청 모두에 헤더 전달)
@@ -209,6 +211,7 @@ s.kill();
 await upPost('/__reset', {});
 const BENV = { PORT: '3208', MOCK_EXTRACT: '1', UPSTASH_REDIS_REST_URL: U, UPSTASH_REDIS_REST_TOKEN: 'tok-test' };
 s = await startServer(BENV);
+check('[진단] 백업 설정이 있으면 /api/status의 backup=true', (await (await fetch('http://localhost:3208/api/status', { headers: { 'x-access-code': 'test' } })).json()).backup === true);
 check('[백업] 시작 기록: 사용 중 표시, 토큰 값은 기록하지 않음', s.getLog().includes('서버 백업: 사용') && !s.getLog().includes('tok-test'));
 
 r = await bk(3208, 'GET', '/status', undefined, 'wrong');

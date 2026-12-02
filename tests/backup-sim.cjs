@@ -76,6 +76,10 @@ function startServer(port, env) {
   check('[1] 서버 백업 내용: 단어 2개·폴더 1개·이름 정확', rec.data.words.length === 2 && rec.data.folders[0].name === '2026-12-02-1' && count(rec, 'alpha') === 1);
   check('[1] 이 기기가 서버 번호를 기억(rev 1)', (await lsSync(p)).rev === 1);
   await sleep(300);
+  await tab(p, 'settings');
+  await p.waitForFunction(() => document.getElementById('srv-card')?.textContent.includes('서버 자동 백업'));
+  const card1 = (await p.textContent('#srv-card')).replace(/\s+/g, ' ');
+  check('[1] 서버 상태 카드: 백업 켜짐·AI 키(테스트 모드)·앱/서버 버전 같음', card1.includes('✅ 켜짐') && card1.includes('테스트 모드') && card1.includes('✅ 같음'), card1);
   check('[1] 설정 화면에 "마지막 백업 · 단어 2개 · 단어장 1개"', (await status(p)).includes('단어 2개') && (await status(p)).includes('단어장 1개') && (await status(p)).includes('✅'), await status(p));
 
   // ===== 2. 앱을 닫는 순간 저장 =====
@@ -196,6 +200,9 @@ function startServer(port, env) {
 
   // ===== 10. 설정이 없는 서버 / 잘못된 코드 =====
   p = await phone(3115);
+  await p.waitForFunction(() => document.getElementById('srv-card')?.textContent.includes('서버 자동 백업'));
+  const card10 = (await p.textContent('#srv-card')).replace(/\s+/g, ' ');
+  check('[10] 서버 상태 카드: 백업 "꺼짐 (Upstash 값 없음)"으로 원인 표시', card10.includes('꺼짐 (Upstash 값 없음)'), card10);
   check('[10] 서버 백업이 설정되지 않은 서버: 안내만 보이고 버튼은 없음', (await status(p)).includes('설정되지 않았어요') && (await p.locator('[data-act=bk-now]').count()) === 0, await status(p));
   await addWord(p, 'india', '인디아'); await p.clock.fastForward(20000);
   check('[10] 그래도 앱은 정상 동작(단어 저장됨)', (await lsState(p)).words.length === 1);
@@ -212,6 +219,9 @@ function startServer(port, env) {
   await tab(p, 'settings'); await p.fill('#code', 'test'); await p.click('[data-act=code-save]');
   await p.waitForFunction(() => /✅|⚠️/.test(document.getElementById('code-msg').textContent));
   const bad = (await p.textContent('#code-msg')).trim();
+  await p.waitForFunction(() => document.getElementById('srv-card')?.textContent.includes('서버 자동 백업'));
+  const card10b = (await p.textContent('#srv-card')).replace(/\s+/g, ' ');
+  check('[10b] 서버 상태 카드: "AI 키 ⚠️ 거부됨 (오류 401)" 표시', card10b.includes('⚠️ 거부됨 (오류 401)'), card10b);
   check('[10b] 접속 코드는 맞지만 AI 키가 거부되면 폰 설정 화면에 안내(보호자에게 알리라고)', bad.includes('사진 변환용 AI 키') && bad.includes('⚠️'), bad);
   await p.close(); srvBad.kill();
   await fetch('http://localhost:4999/__scenario', { method: 'POST', body: 'ok' });
