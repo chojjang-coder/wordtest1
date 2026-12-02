@@ -16,6 +16,7 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 | `ANTHROPIC_API_KEY` | Anthropic API 키 (서버에만 보관) | 필수 |
 | `ACCESS_CODE` | 사진 변환 접속 코드 | 필수 |
 | `DAILY_LIMIT` | 하루 사진 변환 횟수 (한국 시간 기준) | 10 |
+| `ANTHROPIC_WORKSPACE_ID` | 콘솔에서 `sk-ant-usr-…`(개인 키)가 나올 때 필요할 수 있는 워크스페이스 ID(`wrkspc_…`). 요청마다 `anthropic-workspace-id` 헤더로 보냄 | 없음 |
 | `CLAUDE_MODEL` | 사진 인식 모델 | `claude-sonnet-5-5` |
 | `PORT` | 포트 | 3000 |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | 서버 자동 백업용 Upstash Redis 접속 값(없으면 백업 꺼짐). [DEPLOY.md](DEPLOY.md) 참고 | 없음 |
@@ -46,7 +47,7 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 
 ## 점검용 시뮬레이션
 ```bash
-node tests/server-suite.mjs            # 서버 65개 항목 (가짜 Anthropic API 사용, 키 불필요)
+node tests/server-suite.mjs            # 서버 69개 항목 (가짜 Anthropic API 사용, 키 불필요)
 PORT=3113 DAILY_LIMIT=50 npm run dev:mock &          # 테스트용 서버 실행
 NODE_PATH=$(npm root -g) node tests/browser-sim.cjs   # 화면·학습 흐름 62개 항목 (Playwright 필요)
 NODE_PATH=$(npm root -g) node tests/backup-sim.cjs    # 서버 자동 백업 38개 항목 (가짜 Upstash 사용, 서버는 알아서 띄움)

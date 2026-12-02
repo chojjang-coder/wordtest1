@@ -67,6 +67,20 @@ const lg = s.getLog();
 check('[인증확인] 거부된 키: 기록에 "실패 (HTTP 401)", 상태 ai=bad', lg.includes('API 키 인증 확인: 실패 (HTTP 401)') && (await statusAi(3210)) === 'bad', lg.split('\n').find((l) => l.includes('인증 확인')) || '');
 check('[인증확인] 키 종류는 앞부분(sk-ant-usr-…)만 기록, 키 값은 기록하지 않음, "사용 불가"로 단정하지 않음', lg.includes('sk-ant-usr-…') && !lg.includes('SECRETPART') && !lg.includes('사용 불가'), lg.split('\n').find((l) => l.includes('키 확인')) || '');
 s.kill();
+// 워크스페이스에 묶이지 않은 개인 키: 헤더가 없으면 거부, 환경변수로 지정하면 통과(조회·사진 변환 요청 모두에 헤더 전달)
+await scenario('needsworkspace');
+s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-usr-FAKEPERSONALKEY-aaaaaaaaaaaaaaaa', ...FK });
+const lw = s.getLog();
+check('[워크스페이스] 헤더 없이 거부되면 기록에 ANTHROPIC_WORKSPACE_ID 힌트', lw.includes('실패 (HTTP 401)') && lw.includes('ANTHROPIC_WORKSPACE_ID') && lw.includes('워크스페이스 ID: 지정 안 함') && (await statusAi(3210)) === 'bad', lw.split('\n').find((l) => l.includes('인증 확인')) || '');
+s.kill();
+s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-usr-FAKEPERSONALKEY-aaaaaaaaaaaaaaaa', ANTHROPIC_WORKSPACE_ID: ' "wrkspc_test01" ', ...FK });
+check('[워크스페이스] ID를 지정하면(따옴표·공백은 정리) 인증 통과, ai=ok', s.getLog().includes('API 키 인증 확인: 성공') && s.getLog().includes('워크스페이스 ID: 지정됨(wrkspc_te…') && (await statusAi(3210)) === 'ok', s.getLog().split('\n').filter((l) => l.includes('워크스페이스') || l.includes('인증')).join(' | '));
+const exRes = await fetch('http://localhost:3210/api/extract', { method: 'POST', headers: { 'x-access-code': 'test', 'content-type': 'application/json' }, body: JSON.stringify({ image: 'data:image/jpeg;base64,/9j/AAAA' }) });
+const wsLog = JSON.parse(await (await fetch('http://localhost:4999/__log')).text());
+check('[워크스페이스] 개인 키로 사진 변환도 성공(200)', exRes.status === 200, `HTTP ${exRes.status}`);
+const lastMsg = wsLog.filter((x) => String(x.url).startsWith('/v1/messages')).at(-1);   // 방금 보낸 사진 변환 요청(가짜 서버의 기록에는 앞선 시험의 요청도 남아 있다)
+check('[워크스페이스] 방금 보낸 사진 변환 요청에 워크스페이스 헤더가 전달됨', lastMsg?.ws === 'wrkspc_test01', JSON.stringify(lastMsg?.ws));
+s.kill();
 await scenario('model404');
 s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ...FK });
 check('[인증확인] 모델 이름이 틀리면 404 안내(CLAUDE_MODEL 확인)', s.getLog().includes('찾을 수 없어요 (HTTP 404)') && (await statusAi(3210)) === 'bad');
