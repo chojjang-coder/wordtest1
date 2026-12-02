@@ -59,7 +59,7 @@ const FK = { ANTHROPIC_BASE_URL: 'http://localhost:4999' };
 const statusAi = async (port) => (await (await fetch(`http://localhost:${port}/api/status`, { headers: { 'x-access-code': 'test' } })).json()).ai;
 await scenario('ok');
 s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ...FK });
-check('[인증확인] 정상 키: 시작 기록에 "성공", 상태 ai=ok', s.getLog().includes('API 키 인증 확인: 성공') && (await statusAi(3210)) === 'ok', s.getLog().split('\n').find((l) => l.includes('인증 확인')) || '(기록 없음)');
+check('[인증확인] 정상 키: 시작 기록에 "성공"(messages 경로), 상태 ai=ok', s.getLog().includes('API 키 인증 확인: 성공 (messages 경로') && (await statusAi(3210)) === 'ok', s.getLog().split('\n').find((l) => l.includes('인증 확인')) || '(기록 없음)');
 s.kill();
 await scenario('modelcheck401');
 s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-usr-SECRETPART-abcdefghijklmnopqrstuvwxyz', ...FK });
@@ -80,6 +80,22 @@ const wsLog = JSON.parse(await (await fetch('http://localhost:4999/__log')).text
 check('[워크스페이스] 개인 키로 사진 변환도 성공(200)', exRes.status === 200, `HTTP ${exRes.status}`);
 const lastMsg = wsLog.filter((x) => String(x.url).startsWith('/v1/messages')).at(-1);   // 방금 보낸 사진 변환 요청(가짜 서버의 기록에는 앞선 시험의 요청도 남아 있다)
 check('[워크스페이스] 방금 보낸 사진 변환 요청에 워크스페이스 헤더가 전달됨', lastMsg?.ws === 'wrkspc_test01', JSON.stringify(lastMsg?.ws));
+s.kill();
+// 시작 확인은 통과했는데 실제 사진 변환만 거부되는 경우(개인 키 등): 화면에 실제 코드, 상태가 bad로 바뀌고 힌트가 남는다
+for (const [sc, code] of [['api403', 403], ['api401', 401]]) {
+  await scenario('ok');
+  s = await startServer({ PORT: '3212', ANTHROPIC_API_KEY: 'sk-ant-usr-FAKEPERSONALKEY-aaaaaaaaaaaaaaaa', ...FK });
+  const okAtStart = (await statusAi(3212)) === 'ok';
+  await scenario(sc);
+  const rr = await fetch('http://localhost:3212/api/extract', { method: 'POST', headers: { 'x-access-code': 'test', 'content-type': 'application/json' }, body: JSON.stringify({ image: 'data:image/jpeg;base64,/9j/AAAA' }) });
+  const jj = await rr.json(); await sleep(150);
+  check(`[변환 거부 ${code}] 시작 확인은 통과 → 변환만 거부: 화면에 실제 코드(오류 ${code}), 상태 bad, 힌트 기록`, okAtStart && jj.error.includes(`(오류 ${code})`) && (await statusAi(3212)) === 'bad' && s.getLog().includes(`사진 변환 중 인증 거부(HTTP ${code})`) && s.getLog().includes('ANTHROPIC_WORKSPACE_ID'), jj.error);
+  s.kill();
+}
+// 확인 경로 자체가 거부되면(변환은 돼도) 시작 기록에 실패가 남는다
+await scenario('countfail401');
+s = await startServer({ PORT: '3212', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ...FK });
+check('[인증확인] messages 경로(토큰 수 세기)가 거부되면 실패로 기록', s.getLog().includes('API 키 인증 확인: 실패 (HTTP 401)') && (await statusAi(3212)) === 'bad');
 s.kill();
 await scenario('model404');
 s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ...FK });

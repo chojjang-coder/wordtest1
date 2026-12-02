@@ -66,16 +66,17 @@ const wsHint = () => !WORKSPACE_ID && !API_KEY.startsWith('sk-ant-api')
   ? ' / 힌트: 이 키는 워크스페이스에 묶이지 않은 개인 키일 수 있어요. 환경변수 ANTHROPIC_WORKSPACE_ID에 콘솔의 워크스페이스 ID(wrkspc_… 형태)를 넣어 보세요'
   : WORKSPACE_ID ? ' / 힌트: ANTHROPIC_WORKSPACE_ID가 이 키가 속한 워크스페이스와 맞는지 확인하세요' : '';
 
-// 시작할 때 Anthropic에 실제로 인증해 본다(토큰이 들지 않는 모델 조회). 키 값은 기록하지 않고 결과만 남긴다.
+// 시작할 때 Anthropic에 실제로 인증해 본다. 사진 변환과 같은 messages 경로의 '토큰 수 세기'(비용 없음)를 쓴다.
+// (모델 조회만으로는 개인 키처럼 경로마다 조건이 다른 키를 가려내지 못한다.) 키 값은 기록하지 않고 결과만 남긴다.
 let aiState = MOCK ? 'mock' : 'unknown'; // ok | bad | unknown | mock
 let aiCheckedAt = 0;
 async function checkAiKey() {
   if (MOCK) return;
   aiCheckedAt = Date.now();
   try {
-    await client.models.retrieve(MODEL, null, { timeout: 15000, maxRetries: 0 });
+    await client.messages.countTokens({ model: MODEL, messages: [{ role: 'user', content: 'ping' }] }, { timeout: 15000, maxRetries: 0 });
     aiState = 'ok';
-    console.log(`API 키 인증 확인: 성공 (모델 ${MODEL} 사용 가능)`);
+    console.log(`API 키 인증 확인: 성공 (messages 경로, 모델 ${MODEL} 사용 가능)`);
   } catch (e) {
     const st = e?.status;
     if (st === 401 || st === 403) { aiState = 'bad'; console.error(`API 키 인증 확인: 실패 (HTTP ${st}) — 이 키로는 사진 변환을 할 수 없어요. 키 값이나 종류를 확인하세요${wsHint()}`); }
@@ -350,10 +351,11 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         u.count = Math.max(0, u.count - 1); await saveUsage(); // 실패한 요청은 횟수에서 제외
         console.error('extract error:', err?.status || '', err?.message || err);
+        if (err?.status === 401 || err?.status === 403) { aiState = 'bad'; console.error(`사진 변환 중 인증 거부(HTTP ${err.status})${wsHint()}`); }
         const status = err?.userFacing ? err.status : 502;
         // 원인을 구분할 수 있게 하되, 영문 기술 메시지는 그대로 보여 주지 않는다
         const msg = err?.userFacing ? err.message
-          : err?.status === 401 || err?.status === 403 ? '서버에 등록된 API 키가 올바르지 않습니다. 보호자에게 알려 주세요. (오류 401)'
+          : err?.status === 401 || err?.status === 403 ? `서버에 등록된 API 키가 올바르지 않거나 권한이 없습니다. 보호자에게 알려 주세요. (오류 ${err.status})`
           : err?.status === 400 && /credit balance/i.test(err?.message || '') ? 'AI 사용 크레딧이 부족합니다. 보호자에게 알려 주세요.'
           : '사진 변환 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
         return send(res, status, { error: msg });

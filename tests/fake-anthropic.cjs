@@ -14,6 +14,15 @@ http.createServer((req, res) => {
       if (scenario === 'model404') { res.statusCode = 404; return res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'model' } })); }
       return res.end(JSON.stringify({ id: decodeURIComponent(req.url.split('/v1/models/')[1]), type: 'model', display_name: 'x', created_at: '2026-01-01T00:00:00Z' }));
     }
+    if (req.method === 'POST' && req.url.startsWith('/v1/messages/count_tokens')) {   // 시작할 때의 인증 확인(사진 변환과 같은 경로)
+      log.push({ url: req.url, ws: req.headers['anthropic-workspace-id'] || '' });
+      res.setHeader('content-type', 'application/json');
+      const deny = (st, type) => { res.statusCode = st; return res.end(JSON.stringify({ type: 'error', error: { type, message: 'x' } })); };
+      if (['api401', 'modelcheck401', 'countfail401'].includes(scenario)) return deny(401, 'authentication_error');
+      if (scenario === 'model404') return deny(404, 'not_found_error');
+      if (scenario === 'needsworkspace' && req.headers['anthropic-workspace-id'] !== 'wrkspc_test01') return deny(401, 'authentication_error');
+      return res.end(JSON.stringify({ input_tokens: 5 }));
+    }
     const body = JSON.parse(b);
     log.push({ ws: req.headers['anthropic-workspace-id'] || '', url: req.url, beta: req.headers['anthropic-beta'] || '', fallbacks: body.fallbacks, thinking: body.thinking, model: body.model, output_config: body.output_config, max_tokens: body.max_tokens,
       content_types: body.messages[0].content.map(c => c.type), media_type: body.messages[0].content[0].source?.media_type });
@@ -34,6 +43,8 @@ http.createServer((req, res) => {
     if (scenario === 'credit') { res.statusCode = 400; return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.' } })); }
     if (scenario === 'authcheck') { const ok = req.headers.authorization === 'Bearer sk-ant-api03-GOODKEY'; res.statusCode = ok ? 200 : 401;
       return res.end(JSON.stringify(ok ? msg(JSON.stringify({ entries: [{ en: 'ok', ko: '확인' }] })) : { type: 'error', error: { type: 'authentication_error', message: 'Invalid bearer token' } })); }
+    if (scenario === 'api403') { res.statusCode = 403; return res.end(JSON.stringify({ type: 'error', error: { type: 'permission_error', message: 'forbidden' } })); }
+    if (scenario === 'countfail401') return res.end(JSON.stringify(msg(JSON.stringify({ entries: [{ en: 'ok', ko: '확인' }] }))));   // 모델 조회·변환은 되는데 토큰 수 세기만 거부(확인 경로 자체를 시험)
     if (scenario === 'api529') { res.statusCode = 529; res.setHeader('x-should-retry', 'false'); return res.end(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } })); }
     if (!res.writableEnded) { res.statusCode = 500; res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: '가짜 서버: 처리되지 않은 시나리오 ' + scenario } })); }
   });
