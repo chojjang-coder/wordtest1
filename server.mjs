@@ -38,11 +38,30 @@ const RAW_KEY = process.env.ANTHROPIC_API_KEY || '';
 const API_KEY = RAW_KEY.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
 const keyKind = (k) =>
   k.startsWith('sk-ant-api') ? '일반 API 키'
-  : k.startsWith('sk-ant-admin') ? '관리자 키(사진 변환에 사용 불가)'
-  : k.startsWith('sk-ant-') ? 'API 키가 아닌 다른 종류(사용 불가)'
+  : k.startsWith('sk-ant-admin') ? '관리자 키(사진 변환에는 보통 쓸 수 없음)'
+  : k.startsWith('sk-ant-') ? `알려진 API 키 형식이 아님(${k.split('-').slice(0, 3).join('-')}-…) — 아래 "API 키 인증 확인" 결과를 보세요`
   : '알 수 없는 형식(sk-ant-로 시작해야 함)';
 if (!MOCK) console.log(`API 키 확인: ${keyKind(API_KEY)}, ${API_KEY.length}자${API_KEY !== RAW_KEY.trim() ? ' (앞뒤 따옴표 제거함)' : ''}`);
 const client = MOCK ? null : new Anthropic({ apiKey: API_KEY });
+
+// 시작할 때 Anthropic에 실제로 인증해 본다(토큰이 들지 않는 모델 조회). 키 값은 기록하지 않고 결과만 남긴다.
+let aiState = MOCK ? 'mock' : 'unknown'; // ok | bad | unknown | mock
+let aiCheckedAt = 0;
+async function checkAiKey() {
+  if (MOCK) return;
+  aiCheckedAt = Date.now();
+  try {
+    await client.models.retrieve(MODEL, null, { timeout: 15000, maxRetries: 0 });
+    aiState = 'ok';
+    console.log(`API 키 인증 확인: 성공 (모델 ${MODEL} 사용 가능)`);
+  } catch (e) {
+    const st = e?.status;
+    if (st === 401 || st === 403) { aiState = 'bad'; console.error(`API 키 인증 확인: 실패 (HTTP ${st}) — 이 키로는 사진 변환을 할 수 없어요. 키 값이나 종류를 확인하세요`); }
+    else if (st === 404) { aiState = 'bad'; console.error(`API 키 인증 확인: 모델 ${MODEL}을(를) 찾을 수 없어요 (HTTP 404) — CLAUDE_MODEL 값을 확인하세요`); }
+    else { aiState = 'unknown'; console.error(`API 키 인증 확인: 확인하지 못함 (${st || e?.name || '연결 오류'}) — 잠시 후 다시 확인해요`); }
+  }
+}
+checkAiKey(); // 시작을 막지 않는다
 
 // ---------- 하루 사용 횟수 (한국 시간 기준) ----------
 const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -272,7 +291,8 @@ const server = http.createServer(async (req, res) => {
       const c = checkCode(req);
       if (!c.ok) return send(res, c.status, { error: c.error });
       const u = currentUsage();
-      return send(res, 200, { limit: DAILY_LIMIT, remaining: Math.max(0, DAILY_LIMIT - u.count) });
+      if (aiState !== 'ok' && aiState !== 'mock' && Date.now() - aiCheckedAt > 60000) checkAiKey(); // 아직 확인 못 했거나 실패면 가끔 다시 확인
+      return send(res, 200, { limit: DAILY_LIMIT, remaining: Math.max(0, DAILY_LIMIT - u.count), ai: aiState });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/extract') {

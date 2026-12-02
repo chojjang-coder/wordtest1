@@ -54,6 +54,31 @@ for (const path of ['/%E0%A4%A', '/%', '/%2e%2e/server.mjs', '/..%2fserver.mjs',
 }
 s.kill();
 
+// ---- 시작할 때 API 키 인증 확인(토큰이 들지 않는 모델 조회) ----
+const FK = { ANTHROPIC_BASE_URL: 'http://localhost:4999' };
+const statusAi = async (port) => (await (await fetch(`http://localhost:${port}/api/status`, { headers: { 'x-access-code': 'test' } })).json()).ai;
+await scenario('ok');
+s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ...FK });
+check('[인증확인] 정상 키: 시작 기록에 "성공", 상태 ai=ok', s.getLog().includes('API 키 인증 확인: 성공') && (await statusAi(3210)) === 'ok', s.getLog().split('\n').find((l) => l.includes('인증 확인')) || '(기록 없음)');
+s.kill();
+await scenario('modelcheck401');
+s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-usr-SECRETPART-abcdefghijklmnopqrstuvwxyz', ...FK });
+const lg = s.getLog();
+check('[인증확인] 거부된 키: 기록에 "실패 (HTTP 401)", 상태 ai=bad', lg.includes('API 키 인증 확인: 실패 (HTTP 401)') && (await statusAi(3210)) === 'bad', lg.split('\n').find((l) => l.includes('인증 확인')) || '');
+check('[인증확인] 키 종류는 앞부분(sk-ant-usr-…)만 기록, 키 값은 기록하지 않음, "사용 불가"로 단정하지 않음', lg.includes('sk-ant-usr-…') && !lg.includes('SECRETPART') && !lg.includes('사용 불가'), lg.split('\n').find((l) => l.includes('키 확인')) || '');
+s.kill();
+await scenario('model404');
+s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ...FK });
+check('[인증확인] 모델 이름이 틀리면 404 안내(CLAUDE_MODEL 확인)', s.getLog().includes('찾을 수 없어요 (HTTP 404)') && (await statusAi(3210)) === 'bad');
+s.kill();
+await scenario('ok');
+s = await startServer({ PORT: '3210', ANTHROPIC_API_KEY: 'sk-ant-api03-FAKEKEY1234567890', ANTHROPIC_BASE_URL: 'http://localhost:1' });
+check('[인증확인] 연결할 수 없으면 "확인하지 못함"(키 오류로 단정하지 않음), 서버는 정상', s.getLog().includes('확인하지 못함') && (await statusAi(3210)) === 'unknown' && (await fetch('http://localhost:3210/api/health')).status === 200);
+s.kill();
+s = await startServer({ PORT: '3210', MOCK_EXTRACT: '1' });
+check('[인증확인] 테스트(MOCK) 모드는 확인을 건너뜀(ai=mock)', (await statusAi(3210)) === 'mock');
+s.kill();
+
 // ---- 키 붙여 넣기 실수(앞뒤 공백·줄바꿈·따옴표) ----
 for (const [label, key] of [['앞 공백', ' sk-ant-api03-GOODKEY'], ['뒤 줄바꿈', 'sk-ant-api03-GOODKEY\n'], ['따옴표', '"sk-ant-api03-GOODKEY"']]) {
   s = await startServer({ PORT: '3206', ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: 'http://localhost:4999' });

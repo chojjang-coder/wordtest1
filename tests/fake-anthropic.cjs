@@ -6,6 +6,13 @@ http.createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
     if (req.url === '/__scenario') { scenario = b; res.end('ok'); return; }
     if (req.url === '/__log') { res.end(JSON.stringify(log)); return; }
+    if (req.method === 'GET' && req.url.startsWith('/v1/models/')) {   // 시작할 때의 인증 확인
+      log.push({ url: req.url, auth: req.headers.authorization ? '있음' : '없음' });
+      res.setHeader('content-type', 'application/json');
+      if (scenario === 'api401' || scenario === 'modelcheck401') { res.statusCode = 401; return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid' } })); }
+      if (scenario === 'model404') { res.statusCode = 404; return res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'model' } })); }
+      return res.end(JSON.stringify({ id: decodeURIComponent(req.url.split('/v1/models/')[1]), type: 'model', display_name: 'x', created_at: '2026-01-01T00:00:00Z' }));
+    }
     const body = JSON.parse(b);
     log.push({ url: req.url, beta: req.headers['anthropic-beta'] || '', fallbacks: body.fallbacks, thinking: body.thinking, model: body.model, output_config: body.output_config, max_tokens: body.max_tokens,
       content_types: body.messages[0].content.map(c => c.type), media_type: body.messages[0].content[0].source?.media_type });

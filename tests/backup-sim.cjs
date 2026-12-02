@@ -26,6 +26,7 @@ function startServer(port, env) {
   const fake = spawn('node', [path.join(__dirname, 'fake-upstash.cjs')], { stdio: 'ignore' });
   const srv = startServer(3114, { UPSTASH_REDIS_REST_URL: U, UPSTASH_REDIS_REST_TOKEN: 'tok-test' });
   const srvOff = startServer(3115, {});
+  const fakeAi = spawn('node', [path.join(__dirname, 'fake-anthropic.cjs')], { stdio: 'ignore' });
   await sleep(1200);
   for (const [n, s] of [[3114, srv], [3115, srvOff]]) if (/EADDRINUSE/.test(s.log())) { console.error(`포트 ${n} 사용 중: pkill -f "node server.mjs" 후 다시 실행하세요`); process.exit(2); }
 
@@ -203,6 +204,18 @@ function startServer(port, env) {
   check('[10] 접속 코드가 틀리면 안내(앱은 정상)', (await status(p)).includes('접속 코드가 맞지 않습니다') || (await status(p)).includes('⚠️'), await status(p));
   await p.close();
 
+  // ===== 10b. AI 키에 문제가 있을 때 폰 화면에 안내 =====
+  await fetch('http://localhost:4999/__scenario', { method: 'POST', body: 'modelcheck401' });
+  const srvBad = startServer(3116, { MOCK_EXTRACT: '', ANTHROPIC_API_KEY: 'sk-ant-usr-FAKE-aaaaaaaaaaaaaaaaaaaaaa', ANTHROPIC_BASE_URL: 'http://localhost:4999' });
+  await sleep(1500);
+  p = await phone(3116, { code: false });
+  await tab(p, 'settings'); await p.fill('#code', 'test'); await p.click('[data-act=code-save]');
+  await p.waitForFunction(() => /✅|⚠️/.test(document.getElementById('code-msg').textContent));
+  const bad = (await p.textContent('#code-msg')).trim();
+  check('[10b] 접속 코드는 맞지만 AI 키가 거부되면 폰 설정 화면에 안내(보호자에게 알리라고)', bad.includes('사진 변환용 AI 키') && bad.includes('⚠️'), bad);
+  await p.close(); srvBad.kill();
+  await fetch('http://localhost:4999/__scenario', { method: 'POST', body: 'ok' });
+
   // ===== 11. 비밀 값 =====
   const logAll = srv.log() + srvOff.log();
   check('[11] 서버 기록에 저장소 토큰 값이 없음', !logAll.includes('tok-test'));
@@ -211,6 +224,6 @@ function startServer(port, env) {
 
   check('페이지 스크립트 오류 없음', errs.length === 0, errs.join(' / '));
   console.log(`\n백업 합계: ${R.filter(Boolean).length}/${R.length} 통과`);
-  await b.close(); srv.kill(); srvOff.kill(); fake.kill();
+  await b.close(); srv.kill(); srvOff.kill(); fake.kill(); fakeAi.kill();
   process.exit(R.every(Boolean) ? 0 : 1);
 })().catch((e) => { console.error('시뮬레이션 중단:', e); process.exit(1); });

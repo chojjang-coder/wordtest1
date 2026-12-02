@@ -582,7 +582,9 @@ async function verifyCode() {
     const d = await res.json();
     if (!res.ok) throw new Error(d.error);
     scan.remaining = d.remaining;
-    msg.textContent = `✅ 확인됐어요. 오늘 남은 변환 횟수: ${d.remaining}장`;
+    msg.textContent = d.ai === 'bad'
+      ? '⚠️ 접속 코드는 맞지만, 사진 변환용 AI 키에 문제가 있어요. 보호자에게 알려 주세요.'
+      : `✅ 확인됐어요. 오늘 남은 변환 횟수: ${d.remaining}장`;
     startupSync();                                        // 코드를 넣으면 서버 백업 확인(폰이 비어 있으면 자동 복원)
   } catch (e) {
     msg.textContent = '⚠️ ' + (e.message || '서버에 연결할 수 없어요.');

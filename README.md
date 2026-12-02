@@ -46,10 +46,10 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 
 ## 점검용 시뮬레이션
 ```bash
-node tests/server-suite.mjs            # 서버 54개 항목 (가짜 Anthropic API 사용, 키 불필요)
+node tests/server-suite.mjs            # 서버 60개 항목 (가짜 Anthropic API 사용, 키 불필요)
 PORT=3113 DAILY_LIMIT=50 npm run dev:mock &          # 테스트용 서버 실행
 NODE_PATH=$(npm root -g) node tests/browser-sim.cjs   # 화면·학습 흐름 62개 항목 (Playwright 필요)
-NODE_PATH=$(npm root -g) node tests/backup-sim.cjs    # 서버 자동 백업 37개 항목 (가짜 Upstash 사용, 서버는 알아서 띄움)
+NODE_PATH=$(npm root -g) node tests/backup-sim.cjs    # 서버 자동 백업 38개 항목 (가짜 Upstash 사용, 서버는 알아서 띄움)
 ```
 
 ## 구성
