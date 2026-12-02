@@ -138,8 +138,15 @@ p { margin: 0 0 10px; }
 .word { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .word:last-child { border-bottom: 0; }
 .word .t { flex: 1; min-width: 0; }
-.word .t b { display: block; overflow-wrap: anywhere; }
-.word .t span { color: var(--sub); font-size: 14px; overflow-wrap: anywhere; }
+.w-en { font-weight: 700; overflow-wrap: anywhere; }
+.w-ko { color: var(--sub); font-size: 14px; overflow-wrap: anywhere; margin-top: 2px; }
+.w-en span, .w-ko span { overflow-wrap: anywhere; }
+[data-reveal] { cursor: pointer; }
+.cover {
+  min-height: 30px; padding: 2px 12px; border-radius: 8px; border: 1px dashed var(--primary);
+  background: var(--primary-soft); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 99px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; vertical-align: middle; }
 .dots { display: flex; gap: 3px; }
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
 .dots i.on { background: var(--good); }
@@ -186,3 +193,12 @@ p { margin: 0 0 10px; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 .empty-state { text-align: center; padding: 40px 12px; color: var(--sub); }
 .empty-state .big { font-size: 48px; }
+
+/* 단어장 폴더 */
+.folder[data-open] { cursor: pointer; }
+.fhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.fhead b { font-size: 18px; letter-spacing: -0.01em; }
+.back { padding-left: 0; margin-bottom: 0; }
+.stack { display: grid; gap: 10px; margin-top: 14px; }
+.study-title { text-align: center; margin: -6px 0 12px; }
+select.field { padding-right: 12px; }

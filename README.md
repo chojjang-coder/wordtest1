@@ -25,6 +25,14 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 - 비용을 더 줄이려면 `CLAUDE_MODEL=claude-haiku-5-5` 로 바꿔 인식 정확도와 비교해 보세요.
 - API 키 콘솔에서 월 사용 한도(예: 5천~1만 원)를 꼭 걸어 두세요.
 
+## 사용 방법 (단어장 폴더)
+- 사진을 찍어 저장할 때마다 **`날짜-숫자` 폴더**(예: `2026-12-02-1`)가 새로 만들어집니다. 같은 날 또 찍으면 `-2`, `-3`으로 이어집니다.
+- 한 프린트를 두 장으로 나눠 찍었다면, 저장할 때 **"○○에 추가"**를 골라 앞 폴더에 이어 붙일 수 있습니다.
+- **단어장 탭:** 폴더를 열어 단어를 보며 외웁니다. **뜻 가리기 / 영어 가리기**로 스스로 확인하고, 칸을 누르면 답이 보입니다.
+- **학습 탭:** 폴더를 골라 **플립카드 / 4지선다**를 합니다. 그 폴더의 단어만 출제되고, 끝나면 **틀린 단어만 다시** 풀 수 있습니다.
+- 복습 간격(1·3·7·14·30일)은 단어마다 따로 관리되고, **오늘 복습 모아 풀기**로 폴더 구분 없이 복습할 단어를 풀 수도 있습니다.
+- 이전 버전에서 모은 단어는 처음 열 때 **추가한 날짜별 폴더로 자동 정리**됩니다(학습 기록 유지).
+
 ## 폰에서 쓰기
 1. 서버를 인터넷에서 접속 가능한 곳(Render, Fly.io, Railway 등)에 올립니다. 카메라는 **HTTPS** 주소에서만 동작합니다.
 2. 폰 브라우저로 접속 → 아이폰은 Safari 공유 → "홈 화면에 추가", 안드로이드는 "앱 설치".
@@ -37,9 +45,9 @@ ANTHROPIC_API_KEY=sk-ant-... ACCESS_CODE=가족만아는코드 npm start
 
 ## 점검용 시뮬레이션
 ```bash
-node tests/server-suite.mjs            # 서버 20개 항목 (가짜 Anthropic API 사용, 키 불필요)
+node tests/server-suite.mjs            # 서버 31개 항목 (가짜 Anthropic API 사용, 키 불필요)
 PORT=3113 DAILY_LIMIT=50 npm run dev:mock &          # 테스트용 서버 실행
-NODE_PATH=$(npm root -g) node tests/browser-sim.cjs   # 화면·학습 흐름 25개 항목 (Playwright 필요)
+NODE_PATH=$(npm root -g) node tests/browser-sim.cjs   # 화면·학습 흐름 62개 항목 (Playwright 필요)
 ```
 
 ## 구성
