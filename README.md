@@ -2,6 +2,8 @@
 
 학원 단어 프린트를 사진으로 찍으면 영어 단어와 뜻을 자동으로 정리하고, 플래시카드·4지선다로 외울 수 있는 웹앱(PWA)입니다.
 
+> **가장 쉬운 방법: Claude 공유 페이지 버전** — `artifact/wordsnap.html`을 Claude 공유 페이지로 올려 링크만 나누면 됩니다. 서버·API 키·백업 저장소 설정이 필요 없고, 사진 인식은 링크를 연 사람의 Claude 계정으로, 저장은 그 사람의 Claude 계정 공간(초대받은 사람) 또는 그 기기 브라우저(공개 링크로 들어온 사람)에 됩니다. 시험: `NODE_PATH=$(npm root -g) node tests/artifact-sim.cjs`
+>
 > 아이폰에 설치하는 방법은 **[DEPLOY.md](DEPLOY.md)** 를 보세요.
 
 ## 실행 방법

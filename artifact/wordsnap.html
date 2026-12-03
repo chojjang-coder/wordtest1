@@ -1,0 +1,693 @@
+<title>워드스냅 단어장</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a middle-schooler's own vocabulary study tool
+   IDEA a stack of ruled index cards (단어 카드) with a red margin line, filed by date
+   PICTURE the top card of the latest deck, drawn large on home; the flashcard itself while studying
+   COLOUR white ground, near-black ink, deep blue lead, index-card red rule as accent, green for right
+   TYPE Fraunces for English words + IBM Plex Sans KR for all Korean text
+   LAYOUT laptop: deck left, today panel right; phone: title, deck, today, tabs fixed at the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111319);--panel:light-dark(#f4f6fb,#191c25);--card:light-dark(#ffffff,#1d2029);--ink:light-dark(#14161c,#eef0f6);--sub:light-dark(#5b6172,#a2a8b9);--line:light-dark(#e2e5ee,#2b2f3c);--rule:light-dark(#cdd9f3,#2a3552);--blue:light-dark(#1f45b5,#8ea7ff);--blue-ink:light-dark(#ffffff,#0d1430);--blue-soft:light-dark(#e8eefd,#1f2848);--red:light-dark(#d4372a,#ff7b6d);--red-soft:light-dark(#fdecea,#3a1f1e);--green:light-dark(#13855a,#55d39d);--green-soft:light-dark(#e2f5ec,#173529);--flame:light-dark(#d9730d,#ffb256)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+#app{max-width:980px;margin:0 auto;padding-block:20px calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.1;letter-spacing:-.02em;margin:0}
+h2{font-size:19px;letter-spacing:-.01em;margin:26px 0 10px}
+p{margin:0 0 8px}
+.sub{color:var(--sub);font-size:14px}
+.en{font-family:Fraunces,Georgia,serif;font-weight:800;letter-spacing:-.01em}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:600;background:var(--panel);color:var(--sub);white-space:nowrap}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--sub)}
+.chip.cloud i{background:var(--green)}.chip.local i{background:var(--flame)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn:active{transform:scale(.98)}
+.btn:focus-visible,.opt:focus-visible,.cover:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--blue-ink)}
+.btn.good{background:var(--green-soft);color:var(--green);border-color:transparent}
+.btn.bad{background:var(--red-soft);color:var(--red);border-color:transparent}
+.btn.block{width:100%}
+.btn.small{min-height:40px;font-size:14px;border-radius:10px}
+.btn[disabled]{opacity:.45;cursor:default}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.link{background:none;border:0;color:var(--blue);font:inherit;font-weight:700;cursor:pointer;padding:6px 0}
+.field{width:100%;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+/* index card */
+.ic{position:relative;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 18px 16px 30px;box-shadow:0 1px 0 var(--line);background-image:repeating-linear-gradient(to bottom,transparent 0 33px,var(--rule) 33px 34px);background-position:0 54px}
+.ic::before{content:"";position:absolute;left:18px;top:0;bottom:0;width:2px;background:var(--red);opacity:.55}
+.deck{position:relative;padding:0 10px 14px 0}
+.deck::before,.deck::after{content:"";position:absolute;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.deck::before{inset:12px 0 0 12px;transform:rotate(1.6deg)}
+.deck::after{inset:6px 5px 7px 6px;transform:rotate(-.9deg)}
+.deck .ic{z-index:1}
+.ic-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.ic-name{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.ic-lines{list-style:none;margin:0 0 10px;padding:0}
+.ic-lines li{display:flex;justify-content:space-between;gap:12px;height:34px;align-items:center;font-size:15px}
+.ic-lines .en{font-size:20px}
+.ic-lines span:last-child{color:var(--sub);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic-meta{font-size:14px;color:var(--sub);margin:0 0 10px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--blue);border-radius:99px}
+.hero{display:grid;gap:18px}
+@media(min-width:760px){.hero{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+.today{display:grid;gap:14px}
+.todayhead{display:flex;gap:14px;align-items:center}
+.ring{--p:0;width:86px;height:86px;flex:none;border-radius:50%;background:conic-gradient(var(--blue) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center}
+.ring>div{width:66px;height:66px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center;line-height:1.05}
+.ring b{font-size:22px}.ring span{display:block;font-size:11px;color:var(--sub)}
+.todayhead h2{margin:0 0 2px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel);border-radius:12px;padding:10px 6px;text-align:center}
+.stat b{display:block;font-size:20px}.stat span{font-size:12px;color:var(--sub)}
+.stat.flame b{color:var(--flame)}
+.badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px}
+.badge{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--panel);opacity:.55}
+.badge.on{opacity:1}
+.medal{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--line);color:var(--sub)}
+.badge.on .medal{background:var(--flame);color:#fff}
+.badge b{display:block;font-size:14px}.badge small{font-size:12px;color:var(--sub)}
+/* scan */
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:170px;border:2px dashed var(--blue);border-radius:16px;background:var(--blue-soft);color:var(--blue);font-weight:700;text-align:center;padding:16px;cursor:pointer}
+.drop svg{width:42px;height:42px;stroke:currentColor;fill:none;stroke-width:1.6}
+.preview{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--panel)}
+.spinner{width:32px;height:32px;border:4px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;margin:14px auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:3s}}
+.notice{padding:12px 14px;border-radius:12px;background:var(--red-soft);color:var(--red);font-size:14px;margin-bottom:12px}
+.notice.info{background:var(--blue-soft);color:var(--blue)}
+.entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:8px;margin-bottom:8px;align-items:center}
+.entry input{width:100%;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.entry input.empty{border-color:var(--red);background:var(--red-soft)}
+.x{width:40px;height:40px;border:0;background:none;color:var(--sub);font-size:22px;cursor:pointer}
+/* words */
+.word{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.word:last-child{border-bottom:0}
+.word .t{flex:1}
+.w-en{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:18px;overflow-wrap:anywhere}
+.w-ko{color:var(--sub);font-size:14px;overflow-wrap:anywhere;margin-top:2px}
+.cover{min-height:30px;padding:2px 12px;border-radius:8px;border:1px dashed var(--blue);background:var(--blue-soft);color:var(--blue);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+[data-reveal]{cursor:pointer}
+.tag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:var(--blue-soft);color:var(--blue);font:700 11px "IBM Plex Sans KR",sans-serif;vertical-align:middle}
+.dots{display:flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--green)}
+.say{width:40px;height:40px;flex:none;border:0;border-radius:50%;background:var(--blue-soft);color:var(--blue);cursor:pointer;display:grid;place-items:center}
+.say svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:flex;background:var(--panel);border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;color:var(--sub);font:inherit;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.folder{cursor:default}.folder[data-open]{cursor:pointer}
+.back{padding-left:0}
+/* study */
+.progress{display:flex;align-items:center;gap:10px;margin-bottom:6px}.progress .bar{flex:1}
+.study-title{text-align:center;margin:0 0 12px}
+.flash{min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;cursor:pointer;user-select:none;padding:28px 18px 28px 34px}
+.flash .say{position:absolute;top:10px;right:10px;z-index:1}
+.flash .en{font-size:clamp(34px,8vw,52px);line-height:1.05;overflow-wrap:anywhere}
+.flash .ko{font-size:24px;font-weight:700;color:var(--blue);overflow-wrap:anywhere}
+.flash .hint{color:var(--sub);font-size:14px}
+.q-word{text-align:center;padding:26px 16px 22px 30px}
+.q-word .en{font-size:clamp(32px,7vw,46px);overflow-wrap:anywhere}
+.opts{display:grid;gap:10px;margin:12px 0}
+@media(min-width:620px){.opts{grid-template-columns:1fr 1fr}}
+.opt{min-height:56px;padding:10px 16px;text-align:left;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+.opt.right{border-color:var(--green);background:var(--green-soft)}
+.opt.wrong{border-color:var(--red);background:var(--red-soft)}
+.result{text-align:center;padding:26px 20px 22px 34px}
+.result .big{font-size:42px;font-weight:800;color:var(--blue)}
+.stack{display:grid;gap:10px;margin-top:14px}
+.empty{text-align:center;padding:36px 12px;color:var(--sub)}
+/* tabs, toast, modal */
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+#tabs .in{display:flex;max-width:980px;margin:0 auto}
+#tabs button{flex:1;height:62px;border:0;background:none;color:var(--sub);font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+#tabs svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs button[aria-current=page]{color:var(--blue);font-weight:700}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:20;transform:translate(-50%,16px);opacity:0;pointer-events:none;transition:.25s;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:600;font-size:14px;max-width:calc(100vw - 32px);text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#modal{position:fixed;inset:0;z-index:30;background:rgba(10,12,20,.45);display:grid;place-items:center;padding:16px}
+#modal .box{background:var(--card);border-radius:18px;padding:20px;max-width:380px;width:100%}
+#modal .mtext{margin:0 0 16px;white-space:pre-line}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.kv span{color:var(--sub)}.kv b{text-align:right}
+</style>
+
+<main id="app" aria-live="polite"><p class="sub">불러오는 중…</p></main>
+<nav id="tabs" aria-label="메뉴"></nav>
+<div id="toast" role="status"></div>
+<div id="modal" hidden><div class="box" role="dialog" aria-modal="true"><p class="mtext"></p><div class="row"><button class="btn mcancel" type="button">취소</button><button class="btn primary mok" type="button">확인</button></div></div></div>
+
+<script>
+{
+'use strict';
+/* ---------- 기본 ---------- */
+const LS_KEY = 'wordsnap.v1', LS_SYNC = 'wordsnap.cloud';
+const INTERVALS = [0, 1, 3, 7, 14, 30];       // 암기 단계별 다음 복습까지 일수
+const SESSION_MAX = 20, XP_PER_LEVEL = 150, DATA_VERSION = 2;
+const fmt = (d) => d.toLocaleDateString('sv-SE');
+const today = () => fmt(new Date());
+const addDays = (day, n) => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + n); return fmt(d); };
+const DATE_RE = /^\d{4}-\d\d-\d\d$/;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const norm = (s) => String(s).trim().toLowerCase();
+const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
+const $ = (q) => document.querySelector(q);
+
+/* ---------- 단어장 데이터 (폴더 = 날짜-숫자) ---------- */
+const folderNum = (name) => { const m = /-(\d+)$/.exec(name); return m ? +m[1] : 0; };
+const nextFolderName = (folders, date) => `${date}-${Math.max(0, ...folders.filter((f) => f.name.startsWith(date + '-')).map((f) => folderNum(f.name))) + 1}`;
+const emptyData = () => ({ version: DATA_VERSION, folders: [], words: [], stats: { xp: 0, days: {}, goals: {}, badges: [], goal: 10 } });
+function migrate(d) {   // 옛 형식(폴더 없음)·가져온 백업을 날짜별 폴더로 정리한다
+  d.stats = Object.assign({ xp: 0, days: {}, goals: {}, badges: [], goal: 10 }, d.stats || {});
+  d.words = (Array.isArray(d.words) ? d.words : []).filter((w) => w && typeof w.en === 'string' && typeof w.ko === 'string');
+  d.folders = Array.isArray(d.folders) ? d.folders.filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string') : [];
+  const known = new Set(d.folders.map((f) => f.id)), byDate = new Map();
+  for (const w of d.words) {
+    if (!w.id) w.id = uid();
+    w.box = Math.max(0, Math.min(5, +w.box || 0)); w.due = DATE_RE.test(w.due) ? w.due : today();
+    w.right = +w.right || 0; w.wrong = +w.wrong || 0; if (!DATE_RE.test(w.added)) w.added = today();
+    if (w.folderId && known.has(w.folderId)) continue;
+    let f = byDate.get(w.added);
+    if (!f) { f = { id: uid(), name: nextFolderName(d.folders, w.added), date: w.added, created: Date.now() }; d.folders.push(f); byDate.set(w.added, f); }
+    w.folderId = f.id;
+  }
+  d.version = DATA_VERSION;
+  return d;
+}
+function loadLocal() {
+  const raw = ls.get(LS_KEY);
+  if (raw) { try { const d = JSON.parse(raw); if (d && Array.isArray(d.words)) return migrate(d); } catch {} ls.set(LS_KEY + '.corrupt', raw); }
+  return emptyData();
+}
+let S = loadLocal();
+const folderById = (id) => S.folders.find((f) => f.id === id);
+const folderWords = (id) => S.words.filter((w) => w.folderId === id);
+const sortedFolders = () => [...S.folders].sort((a, b) => b.name.slice(0, 10).localeCompare(a.name.slice(0, 10)) || folderNum(b.name) - folderNum(a.name));
+const createFolder = () => { const f = { id: uid(), name: nextFolderName(S.folders, today()), date: today(), created: Date.now() }; S.folders.push(f); return f; };
+
+/* ---------- 저장: 이 기기(항상) + 내 Claude 계정(가능할 때) ---------- */
+// 계정 저장은 각 사람의 개인 공간(data/users/<id>/)에만 쓴다: 다른 사람(링크 주인 포함)은 볼 수 없다.
+const cloud = { mode: 'local', db: null, uid: null, written: new Map(), timer: null, flushing: false, again: false, note: '' };
+function docsOf(st) {
+  const m = new Map([['meta', { version: st.version, folders: st.folders, stats: st.stats }]]);
+  for (const f of st.folders) m.set('f_' + f.id, { words: st.words.filter((w) => w.folderId === f.id) });
+  return m;
+}
+function save() { ls.set(LS_KEY, JSON.stringify(S)); if (cloud.mode === 'cloud') { clearTimeout(cloud.timer); cloud.timer = setTimeout(flush, 1500); } }
+async function flush() {
+  if (cloud.mode !== 'cloud') return;
+  if (cloud.flushing) { cloud.again = true; return; }
+  cloud.flushing = true; clearTimeout(cloud.timer);
+  try {
+    const col = cloud.db.collection('data/users/' + cloud.uid), want = docsOf(S);
+    for (const [id, body] of want) { const j = JSON.stringify(body); if (cloud.written.get(id) === j) continue; await col.doc(id).set(body); cloud.written.set(id, j); }
+    for (const id of [...cloud.written.keys()]) if (!want.has(id)) { await col.doc(id).delete(); cloud.written.delete(id); }
+    if (cloud.note) { cloud.note = ''; refreshStatus(); }
+  } catch (e) {
+    if (e && e.code === 'invalid_argument') { cloud.mode = 'local'; cloud.note = '이 링크에서는 계정에 저장할 권한이 없어 이 기기에만 저장해요.'; render(); }
+    else if (e && e.code === 'quota_exceeded') { cloud.note = '계정 저장 공간이 가득 찼어요. 이 기기에는 계속 저장돼요.'; refreshStatus(); }
+    else { cloud.note = '잠시 연결이 끊겼어요. 곧 다시 저장해요.'; refreshStatus(); cloud.timer = setTimeout(flush, 15000); }
+  } finally { cloud.flushing = false; if (cloud.again) { cloud.again = false; cloud.timer = setTimeout(flush, 300); } }
+}
+const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), ms))]);
+async function initCloud() {
+  const c = window.claude; if (!c || !c.use) return;
+  cloud.mode = 'connecting'; refreshStatus();
+  try {
+    const [db, user] = await Promise.all([c.use('db'), c.use('user')]);
+    const id = db && user ? await user.id() : null;
+    if (!db || !id) { cloud.mode = 'local'; return render(); }
+    const snap = await within(db.collection('data/users/' + id).get(), 12000);
+    const docs = new Map(snap.docs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+    cloud.db = db; cloud.uid = id;
+    for (const [k, v] of docs) cloud.written.set(k, JSON.stringify(v));
+    if (docs.has('meta')) {
+      const m = docs.get('meta'), words = [];
+      for (const [k, v] of docs) if (k.startsWith('f_')) for (const w of (v.words || [])) words.push({ ...w, folderId: k.slice(2) });
+      const remote = migrate({ version: m.version, folders: m.folders || [], stats: m.stats, words });
+      const localOnly = ls.get(LS_SYNC) !== id && (S.words.length || S.folders.length);   // 계정과 연결 전에 이 기기에서 만든 단어
+      const prev = S; S = remote;
+      if (localOnly) { const n = mergeData(prev); if (n) toast(`이 기기의 단어 ${n}개를 계정 단어장에 합쳤어요.`); }
+      ls.set(LS_KEY, JSON.stringify(S));
+    }
+    ls.set(LS_SYNC, id);
+    cloud.mode = 'cloud';
+    render();
+    await flush();                          // 첫 저장으로 쓰기 권한까지 확인
+  } catch { cloud.mode = 'local'; cloud.note = '계정 저장소에 연결하지 못해 이 기기에 저장해요.'; render(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cloud.mode === 'cloud') flush(); });
+function statusChip() {
+  const m = cloud.mode;
+  return `<span class="chip ${m === 'cloud' ? 'cloud' : m === 'local' ? 'local' : ''}" id="chip"><i></i>${m === 'cloud' ? '내 계정에 저장' : m === 'local' ? '이 기기에만 저장' : '저장소 확인 중'}</span>`;
+}
+function refreshStatus() { const el = $('#chip'); if (el) el.outerHTML = statusChip(); const s = $('#store-card'); if (s) s.innerHTML = storeCardInner(); }
+
+/* ---------- 사진 인식 (보는 사람의 Claude 계정으로) ---------- */
+const ai = { sample: null, images: null, state: 'checking', ctl: null };
+async function initAI() {
+  try {
+    const s = window.claude && window.claude.use ? await window.claude.use('sample') : null;
+    if (s) { const lim = await s.limits().catch(() => null); ai.sample = s; ai.images = (lim && lim.images) || null; }
+    ai.state = ai.sample && ai.images ? 'ready' : 'off';
+  } catch { ai.state = 'off'; }
+  if (view === 'scan') render();
+}
+const PROMPT = `이 사진은 영어 단어 프린트(학원·학교 단어장)입니다. 영어 단어(또는 숙어)와 한국어 뜻을 짝지어 빠짐없이 뽑아 주세요.
+규칙:
+- en: 영어 단어나 숙어만 씁니다. 번호, 품사 표기(n., v., adj. 등), 발음기호는 뺍니다.
+- ko: 프린트에 적힌 한국어 뜻을 그대로 씁니다. 뜻이 여러 개면 쉼표로 잇습니다. 뜻이 없거나 읽을 수 없으면 "".
+- 예문, 제목, 안내 문구는 뺍니다. 위에서 아래로, 왼쪽 열부터 순서대로 씁니다.
+- 단어 프린트가 아니거나 읽을 수 없으면 entries를 빈 배열로 둡니다.
+다른 말 없이 JSON 하나만 답하세요. 예: {"entries":[{"en":"borrow","ko":"빌리다"},{"en":"give up","ko":"포기하다"}]}`;
+const AI_ERR = {
+  not_granted: '사진 인식을 허용하지 않았어요. 단어를 직접 입력할 수 있어요.',
+  sampling_disabled: '이 계정에서는 사진 인식을 쓸 수 없어요. 단어를 직접 입력해 주세요.',
+  images_unavailable: '이 화면에서는 사진을 보낼 수 없어요. 단어를 직접 입력해 주세요.',
+  rate_limited: '요청이 많거나 Claude 사용 한도에 닿았어요. 잠시 후 다시 해 주세요.',
+  image_rejected: '이 사진은 읽을 수 없어요. 다른 사진으로 해 주세요.',
+  refused: '이 사진은 처리할 수 없어요. 다른 사진으로 해 주세요.',
+  invalid_json: '단어를 읽지 못했어요. 더 밝게, 가까이 다시 찍어 주세요.',
+  empty_completion: '단어를 읽지 못했어요. 다시 찍어 주세요.',
+  session_expired: 'Claude에 다시 로그인한 뒤 해 주세요.',
+};
+const OFF_CODES = ['not_granted', 'sampling_disabled', 'images_unavailable', 'not_declared', 'capability_disabled', 'capability_removed'];
+function toJpeg(file, max = 2000) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob((b) => (b ? res(b) : rej(new Error('변환 실패'))), 'image/jpeg', 0.88); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('사진을 열 수 없어요.')); };
+    img.src = url;
+  });
+}
+async function handleFile(file) {
+  if (ai.state !== 'ready') return;
+  ai.ctl = new AbortController();
+  const preview = URL.createObjectURL(file);
+  scan = newScan({ phase: 'loading', preview }); render();
+  try {
+    const okType = ai.images.mediaTypes.includes(file.type) && file.size <= ai.images.maxInputBytes;
+    const img = okType ? file : await toJpeg(file);
+    const data = await ai.sample.json(PROMPT, { images: [img], signal: ai.ctl.signal });
+    const seen = new Set(), items = [];
+    for (const e of (data && Array.isArray(data.entries) ? data.entries : []).slice(0, 300)) {
+      const en = String(e && e.en || '').replace(/\s+/g, ' ').trim().slice(0, 60), ko = String(e && e.ko || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+      if (!en || seen.has(en.toLowerCase())) continue; seen.add(en.toLowerCase()); items.push({ en, ko });
+    }
+    scan = newScan({ phase: 'review', items });
+  } catch (e) {
+    const code = e && e.code;
+    if (OFF_CODES.includes(code)) ai.state = 'off';
+    scan = newScan({ err: code === 'cancelled' ? '' : (AI_ERR[code] || '사진 인식 중 문제가 생겼어요. 잠시 후 다시 해 주세요.') });
+  } finally { URL.revokeObjectURL(preview); }
+  render();
+}
+
+/* ---------- 발음 ---------- */
+let tts = null;
+function speak(text) {
+  if (tts) { tts.speak(text, { language: 'en' }).catch(() => {}); return; }
+  try {
+    if (!('speechSynthesis' in window)) return toast('이 기기에서는 발음을 들을 수 없어요.');
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.9; speechSynthesis.speak(u);
+  } catch {}
+}
+const SAY = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+
+/* ---------- 학습 상태 ---------- */
+const isDue = (w) => w.due <= today();
+const dueWords = () => S.words.filter(isDue);
+const todayCount = () => S.stats.days[today()] || 0;
+const level = () => 1 + Math.floor(S.stats.xp / XP_PER_LEVEL);
+const canQuiz = () => new Set(S.words.map((w) => w.ko)).size >= 4;
+function streak() {   // 그날의 목표로 판단(목표를 바꿔도 지난 기록은 그대로)
+  const met = (d) => (S.stats.days[d] || 0) >= (S.stats.goals[d] ?? S.stats.goal);
+  let d = today(), n = 0; if (!met(d)) d = addDays(d, -1);
+  while (met(d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+const BADGES = [
+  { id: 'first', m: '첫', name: '첫 단어장', desc: '단어 저장하기', ok: () => S.words.length >= 1 },
+  { id: 'goal', m: '목표', name: '오늘 목표 달성', desc: '하루 목표 채우기', ok: () => Object.values(S.stats.days).some((n) => n >= S.stats.goal) },
+  { id: 'streak3', m: '3일', name: '3일 연속', desc: '3일 연속 목표 달성', ok: () => streak() >= 3 },
+  { id: 'streak7', m: '7일', name: '7일 연속', desc: '7일 연속 목표 달성', ok: () => streak() >= 7 },
+  { id: 'words50', m: '50', name: '단어 50개', desc: '단어 50개 모으기', ok: () => S.words.length >= 50 },
+  { id: 'master20', m: '20', name: '마스터 20', desc: '완전히 외운 단어 20개', ok: () => S.words.filter((w) => w.box >= 4).length >= 20 },
+];
+function checkBadges() { for (const b of BADGES) if (!S.stats.badges.includes(b.id) && b.ok()) { S.stats.badges.push(b.id); toast(`배지 획득: ${b.name}`); } }
+
+/* ---------- 화면 상태 ---------- */
+let view = 'home', scan = { phase: 'pick', items: [], err: '', dest: 'new' }, wordQuery = '', openFolder = null, hide = 'none', study = null;
+const revealed = new Set();
+const newScan = (x = {}) => ({ phase: 'pick', items: [], err: '', dest: 'new', ...x });
+let toastTimer;
+function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800); }
+function ask(msg, ok = '확인', danger = false) {   // 페이지 안 확인 창(이 화면에서는 브라우저 확인 창이 막혀 있다)
+  return new Promise((res) => {
+    const m = $('#modal'), okb = m.querySelector('.mok'), no = m.querySelector('.mcancel');
+    m.querySelector('.mtext').textContent = msg; okb.textContent = ok; okb.className = 'btn mok ' + (danger ? 'bad' : 'primary');
+    const done = (v) => { m.hidden = true; okb.onclick = no.onclick = null; document.removeEventListener('keydown', key); res(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(false); } };
+    okb.onclick = () => done(true); no.onclick = () => done(false); document.addEventListener('keydown', key);
+    m.hidden = false; okb.focus();
+  });
+}
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
+  study: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/>',
+  words: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9c.6.5 1.3.9 2 1.2l.4 2.6h4l.4-2.6c.7-.3 1.4-.7 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>',
+};
+const TABS = [['home', '홈'], ['scan', '사진'], ['study', '학습'], ['words', '단어장'], ['settings', '설정']];
+const renderTabs = () => { $('#tabs').innerHTML = '<div class="in">' + TABS.map(([id, l]) => `<button type="button" data-go="${id}" ${view === id ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICONS[id]}</svg>${l}</button>`).join('') + '</div>'; };
+
+/* ---------- 홈 ---------- */
+function deckCard(f) {
+  const ws = folderWords(f.id), n = ws.length, mastered = ws.filter((w) => w.box >= 4).length, due = ws.filter(isDue).length;
+  return `<div class="deck"><div class="ic">
+    <div class="ic-head"><span class="sub">가장 최근 단어장</span><span class="sub">${n}개</span></div>
+    <div class="ic-name">${esc(f.name)}</div>
+    <ul class="ic-lines">${ws.slice(0, 4).map((w) => `<li><span class="en">${esc(w.en)}</span><span>${esc(w.ko)}</span></li>`).join('')}</ul>
+    <p class="ic-meta">외운 단어 ${mastered}/${n} · 오늘 복습 ${due}개</p>
+    <div class="row"><button class="btn primary" data-start="flash" data-folder="${f.id}">플립카드</button><button class="btn primary" data-start="quiz" data-folder="${f.id}">4지선다</button></div>
+  </div></div>`;
+}
+function emptyDeck() {
+  return `<div class="deck"><div class="ic">
+    <div class="ic-head"><span class="sub">첫 단어장</span></div>
+    <div class="ic-name">단어 프린트를 찍어 보세요</div>
+    <ul class="ic-lines"><li><span class="en">borrow</span><span>빌리다</span></li><li><span class="en">give up</span><span>포기하다</span></li><li class="sub">사진 한 장이면 날짜별 단어장이 생겨요</li></ul>
+    <div class="row"><button class="btn primary" data-go="scan">사진으로 만들기</button><button class="btn" data-act="sample">예시로 해 보기</button></div>
+  </div></div>`;
+}
+function homeView() {
+  const goal = S.stats.goal, done = Math.min(todayCount(), goal), pct = Math.round((done / goal) * 100), inLv = S.stats.xp % XP_PER_LEVEL, recent = sortedFolders()[0];
+  const msg = !S.words.length ? '사진을 찍어 첫 단어장을 만들어 봐요.' : done >= goal ? '오늘 목표 달성! 잘했어요.' : `오늘 ${goal - done}개만 더 하면 목표 달성!`;
+  return `<header class="top"><h1>워드스냅</h1>${statusChip()}</header>
+    <section class="hero">
+      ${recent ? deckCard(recent) : emptyDeck()}
+      <div class="card today">
+        <div class="todayhead"><div class="ring" style="--p:${pct}"><div><div><b>${done}</b><span>/ ${goal}</span></div></div></div><div><h2>오늘의 목표</h2><p class="sub">${msg}</p></div></div>
+        <div class="stats"><div class="stat flame"><b>${streak()}일</b><span>연속 학습</span></div><div class="stat"><b>${dueWords().length}</b><span>오늘 복습</span></div><div class="stat"><b>${S.words.length}</b><span>내 단어</span></div></div>
+        <div><div style="display:flex;justify-content:space-between"><b>레벨 ${level()}</b><span class="sub">${S.stats.xp}점</span></div><div class="bar" style="margin-top:6px"><i style="width:${(inLv / XP_PER_LEVEL) * 100}%"></i></div></div>
+      </div>
+    </section>
+    <h2>배지</h2>
+    <div class="badges">${BADGES.map((b) => `<div class="badge ${S.stats.badges.includes(b.id) ? 'on' : ''}"><span class="medal">${b.m}</span><div><b>${b.name}</b><small>${b.desc}</small></div></div>`).join('')}</div>`;
+}
+
+/* ---------- 사진 ---------- */
+function scanView() {
+  if (scan.phase === 'loading') {
+    return `<h1>단어 읽는 중…</h1><div class="card" style="text-align:center;margin-top:14px">
+      ${scan.preview ? `<img class="preview" src="${scan.preview}" alt="고른 사진">` : ''}
+      <div class="spinner"></div><p class="sub">Claude가 단어와 뜻을 정리하고 있어요. 처음에는 허용할지 묻는 창이 떠요.</p>
+      <button class="btn" data-act="ai-stop">그만하기</button></div>`;
+  }
+  if (scan.phase === 'review') {
+    const dest = folderById(scan.dest) ? scan.dest : 'new';
+    const rows = scan.items.map((it, i) => `<div class="entry">
+        <input data-i="${i}" data-f="en" value="${esc(it.en)}" placeholder="영어" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="영어 단어">
+        <input data-i="${i}" data-f="ko" value="${esc(it.ko)}" placeholder="뜻" class="${it.ko.trim() ? '' : 'empty'}" aria-label="뜻">
+        <button class="x" type="button" data-del="${i}" aria-label="이 줄 삭제">×</button></div>`).join('');
+    return `<h1>확인하고 저장하세요</h1>
+      <p class="sub" style="margin-top:8px">틀린 글자는 고치고, 필요 없는 줄은 ×로 지워요. 뜻이 빈 줄(빨간색)은 채워야 저장돼요.</p>
+      ${scan.err ? `<div class="notice">${esc(scan.err)}</div>` : ''}
+      <label class="sub" for="dest" style="display:block;margin:10px 0 4px">저장할 단어장</label>
+      <select id="dest" class="field" style="margin-bottom:12px">
+        <option value="new" ${dest === 'new' ? 'selected' : ''}>새 단어장 만들기 (${nextFolderName(S.folders, today())})</option>
+        ${sortedFolders().map((f) => `<option value="${f.id}" ${dest === f.id ? 'selected' : ''}>${esc(f.name)}에 추가 (${folderWords(f.id).length}개)</option>`).join('')}
+      </select>
+      ${scan.items.length ? `<div class="card" style="padding:12px">${rows}</div>` : '<div class="empty">단어를 찾지 못했어요.<br>더 가까이, 밝게 다시 찍어 보세요.</div>'}
+      <button class="link" data-act="add-row">+ 줄 추가</button>
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="scan-reset">처음으로</button><button class="btn primary" data-act="scan-save" ${scan.items.length ? '' : 'disabled'}>${scan.items.length}개 저장</button></div>`;
+  }
+  const ready = ai.state === 'ready';
+  return `<header class="top"><h1>사진으로 단어장 만들기</h1></header>
+    ${scan.err ? `<div class="notice">${esc(scan.err)}</div>` : ''}
+    ${ready ? `<label class="drop"><svg viewBox="0 0 24 24">${ICONS.scan}</svg><span>눌러서 단어 프린트 찍기</span><input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="btn block" style="margin-top:10px">앨범에서 사진 고르기<input id="file-album" type="file" accept="image/*" hidden></label>`
+      : ai.state === 'checking' ? '<div class="notice info">사진 인식을 준비하고 있어요…</div>'
+      : '<div class="notice info">이 화면에서는 사진 인식을 쓸 수 없어요. Claude에 로그인한 상태에서 열고, 처음 사진을 보낼 때 나오는 창에서 허용해 주세요. 그동안 단어를 직접 입력할 수 있어요.</div>'}
+    <button class="btn block" style="margin-top:10px" data-act="manual">단어 직접 입력하기</button>
+    <div class="card" style="margin-top:14px"><b>잘 읽히는 요령</b>
+      <p class="sub" style="margin:6px 0 0">프린트를 평평하게 두고 위에서, 그림자 없이 밝은 곳에서 찍어요. 30개 안팎으로 나눠 찍으면 더 정확하고, 저장할 때 앞 단어장에 이어 붙일 수 있어요.</p>
+      <p class="sub" style="margin:8px 0 0">사진 인식은 이 링크를 연 사람의 Claude 계정 사용량으로 처리되고, 사진은 저장하지 않아요.</p></div>`;
+}
+function saveScanned() {
+  const rows = scan.items.map((i) => ({ en: i.en.trim(), ko: i.ko.trim() })).filter((i) => i.en);
+  if (!rows.length) { scan.err = '저장할 단어가 없어요. 영어 단어와 뜻을 입력해 주세요.'; return render(); }
+  if (rows.some((r) => !r.ko)) { scan.err = '뜻이 비어 있는 줄이 있어요. 채우거나 ×로 지워 주세요.'; return render(); }
+  let f = scan.dest !== 'new' ? folderById(scan.dest) : null;
+  const have = new Set(f ? folderWords(f.id).map((w) => norm(w.en)) : []), add = [];
+  let skipped = 0;
+  for (const r of rows) { if (have.has(norm(r.en))) { skipped++; continue; } have.add(norm(r.en)); add.push(r); }
+  if (!add.length) { scan.err = '이 단어장에 이미 있는 단어예요. 새 단어장으로 저장해 주세요.'; return render(); }
+  if (!f) f = createFolder();
+  for (const r of add) S.words.push({ id: uid(), folderId: f.id, en: r.en, ko: r.ko, box: 0, due: today(), added: today(), right: 0, wrong: 0 });
+  checkBadges(); save();
+  toast(`${f.name} 단어장에 ${add.length}개 저장${skipped ? ` (중복 ${skipped}개 제외)` : ''}`);
+  scan = newScan(); view = 'words'; openFolder = f.id; hide = 'none'; revealed.clear();
+  render(); window.scrollTo(0, 0);
+}
+
+/* ---------- 단어장 ---------- */
+function folderCardHtml(f, openable) {
+  const ws = folderWords(f.id), n = ws.length, due = ws.filter(isDue).length, mastered = ws.filter((w) => w.box >= 4).length;
+  return `<div class="card folder" ${openable ? `data-open="${f.id}" role="button" tabindex="0"` : ''}>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:18px">${esc(f.name)}</b><span class="sub">${n}개</span></div>
+    <div class="bar" style="margin:8px 0 6px"><i style="width:${n ? (mastered / n) * 100 : 0}%"></i></div>
+    <p class="sub">외운 단어 ${mastered}/${n} · 오늘 복습 ${due}개</p>
+    <div class="row"><button class="btn small" data-start="flash" data-folder="${f.id}" ${n ? '' : 'disabled'}>플립카드</button><button class="btn small" data-start="quiz" data-folder="${f.id}" ${n ? '' : 'disabled'}>4지선다</button></div></div>`;
+}
+function wordRowHtml(w, tag) {
+  const cell = (side, text) => hide === side && !revealed.has(`${w.id}:${side}`)
+    ? `<button class="cover" type="button" data-reveal="${w.id}:${side}">눌러서 보기</button>`
+    : `<span ${hide === side ? `data-reveal="${w.id}:${side}"` : ''}>${esc(text)}</span>`;
+  return `<div class="word"><button class="say" type="button" data-say="${esc(w.en)}" aria-label="발음 듣기">${SAY}</button>
+    <div class="t"><div class="w-en">${cell('en', w.en)}${tag ? `<small class="tag">${esc(tag)}</small>` : ''}</div><div class="w-ko">${cell('ko', w.ko)}</div></div>
+    <div class="dots" title="암기 단계">${[1, 2, 3, 4].map((n) => `<i class="${w.box >= n ? 'on' : ''}"></i>`).join('')}</div>
+    <button class="x" type="button" data-rm="${w.id}" aria-label="단어 삭제">×</button></div>`;
+}
+function wordListHtml() {
+  const q = wordQuery.trim();
+  if (!q) return sortedFolders().map((f) => folderCardHtml(f, true)).join('');
+  const hits = S.words.filter((w) => norm(w.en).includes(norm(q)) || w.ko.includes(q));
+  return hits.length ? `<div class="card" style="padding:4px 16px">${hits.map((w) => wordRowHtml(w, folderById(w.folderId)?.name)).join('')}</div>` : '<p class="sub" style="padding:14px 0">검색 결과가 없어요.</p>';
+}
+function wordsView() {
+  if (!S.folders.length) return `<header class="top"><h1>단어장</h1></header><div class="empty"><p>아직 단어장이 없어요.</p><button class="btn primary" data-go="scan">사진으로 만들기</button></div>`;
+  if (openFolder) { const f = folderById(openFolder); if (f) return folderView(f); openFolder = null; }
+  return `<header class="top"><h1>단어장</h1><span class="sub">단어장 ${S.folders.length}개 · 단어 ${S.words.length}개</span></header>
+    <input class="field" id="q" placeholder="전체 단어 검색" value="${esc(wordQuery)}" style="margin-bottom:12px" autocapitalize="off">
+    <div id="wlist">${wordListHtml()}</div>`;
+}
+function folderView(f) {
+  const ws = folderWords(f.id), off = ws.length ? '' : 'disabled';
+  return `<button class="link back" data-act="back-folders">← 단어장</button>
+    <header class="top"><h1>${esc(f.name)}</h1><span class="sub">${ws.length}개</span></header>
+    <div class="row" style="margin-bottom:14px"><button class="btn primary" data-start="flash" data-folder="${f.id}" ${off}>플립카드</button><button class="btn primary" data-start="quiz" data-folder="${f.id}" ${off}>4지선다</button></div>
+    <div class="seg" role="group" aria-label="가리기">${[['none', '모두 보기'], ['ko', '뜻 가리기'], ['en', '영어 가리기']].map(([k, l]) => `<button type="button" data-hide="${k}" aria-pressed="${hide === k}">${l}</button>`).join('')}</div>
+    <p class="sub">${hide === 'none' ? '보면서 외우고, 다 외웠으면 가리기로 스스로 확인해 보세요.' : '가려진 칸을 눌러 확인해요. 다시 누르면 가려져요.'}</p>
+    <div class="card" style="padding:4px 16px">${ws.map((w) => wordRowHtml(w)).join('') || '<p class="sub" style="padding:14px 0">단어가 없어요.</p>'}</div>
+    <button class="btn bad small" data-act="del-folder">이 단어장 삭제</button>`;
+}
+
+/* ---------- 학습 ---------- */
+function startStudy(mode, scope, onlyIds, keepFrom = false) {
+  let words;
+  if (onlyIds) words = onlyIds.map((id) => S.words.find((w) => w.id === id)).filter(Boolean);
+  else if (scope === 'due') words = shuffle(dueWords()).slice(0, SESSION_MAX);
+  else words = shuffle(folderWords(scope));
+  if (!words.length) return toast('학습할 단어가 없어요.');
+  if (mode === 'quiz' && !canQuiz()) { mode = 'flash'; toast('4지선다는 뜻이 다른 단어가 4개 이상 있어야 해요. 플립카드로 할게요.'); }
+  const prev = keepFrom ? study : null;
+  study = { mode, scope, title: scope === 'due' ? '오늘 복습 모아 풀기' : (folderById(scope)?.name || ''), from: prev ? prev.from : view, fromFolder: prev ? prev.fromFolder : openFolder,
+    queue: words.map((w) => w.id), idx: 0, correct: 0, seen: new Set(), wrongIds: new Set(), retried: new Set(), flipped: false, picked: null, opts: null, xp: 0 };
+  view = 'study'; render(); window.scrollTo(0, 0);
+}
+function leaveStudy() { const s = study; study = null; view = (s && s.from) || 'study'; if (view === 'words') openFolder = s.fromFolder || null; render(); window.scrollTo(0, 0); }
+function answer(ok) {
+  const id = study.queue[study.idx], w = S.words.find((x) => x.id === id), first = !study.seen.has(id);
+  study.seen.add(id);
+  if (first && w) {   // 복습일이 된 단어만 단계를 올린다(이미 복습한 단어를 또 맞혀도 일정은 그대로)
+    if (ok) { if (isDue(w)) { w.box = Math.min(5, w.box + 1); w.due = addDays(today(), INTERVALS[w.box]); } w.right++; study.correct++; }
+    else { w.box = 0; w.due = today(); w.wrong++; study.wrongIds.add(id); }
+    S.stats.days[today()] = todayCount() + 1; S.stats.goals[today()] = S.stats.goal;
+    if (!ok && !study.retried.has(id)) { study.retried.add(id); study.queue.push(id); }
+    if (todayCount() === S.stats.goal) toast('오늘 목표 달성!');
+  }
+  const gain = ok ? (first ? 10 : 3) : 0; S.stats.xp += gain; study.xp += gain;
+  checkBadges(); save();
+  study.idx++; study.flipped = false; study.picked = null; study.opts = null; render();
+}
+function quizOptions(w) {   // 같은 단어장의 뜻을 먼저 보기로 쓰고, 모자라면 다른 단어장에서 채운다
+  const others = S.words.filter((x) => x.id !== w.id && x.ko !== w.ko);
+  const pool = [...shuffle(others.filter((x) => x.folderId === w.folderId)), ...shuffle(others.filter((x) => x.folderId !== w.folderId))], kos = [];
+  for (const o of pool) { if (!kos.includes(o.ko)) kos.push(o.ko); if (kos.length === 3) break; }
+  return shuffle([w.ko, ...kos]);
+}
+function studyView() {
+  if (!study) {
+    if (!S.words.length) return `<header class="top"><h1>학습</h1></header><div class="empty"><p>학습할 단어가 없어요.</p><button class="btn primary" data-go="scan">사진으로 만들기</button></div>`;
+    const due = dueWords().length;
+    return `<header class="top"><h1>학습</h1><span class="sub">단어장을 골라 그 단어만 풀어요</span></header>
+      ${sortedFolders().map((f) => folderCardHtml(f, false)).join('')}
+      <h2>오늘 복습 모아 풀기</h2>
+      <div class="card"><p class="sub">복습 날짜가 된 단어를 단어장 구분 없이 최대 ${SESSION_MAX}개 풀어요. 지금 <b>${due}개</b></p>
+        <div class="row"><button class="btn small" data-start="flash" data-folder="due" ${due ? '' : 'disabled'}>플립카드</button><button class="btn small" data-start="quiz" data-folder="due" ${due ? '' : 'disabled'}>4지선다</button></div></div>
+      <p class="sub">틀린 단어는 오늘 다시 나오고, 맞힌 단어는 1일 → 3일 → 7일 → 14일 → 30일 뒤에 복습으로 돌아와요.</p>`;
+  }
+  if (study.idx >= study.queue.length) {
+    const n = study.seen.size, wrong = [...study.wrongIds].filter((id) => S.words.some((w) => w.id === id));
+    const back = study.from === 'words' ? '단어장으로' : study.from === 'home' ? '홈으로' : '학습 목록으로';
+    return `<div class="ic result"><p class="sub">${esc(study.title)} · ${study.mode === 'quiz' ? '4지선다' : '플립카드'}</p>
+      <div class="big">${study.correct} / ${n}</div><p>맞혔어요 · <b>+${study.xp}점</b></p>
+      <p class="sub">연속 ${streak()}일 · 오늘 ${todayCount()}/${S.stats.goal}</p>
+      <div class="stack">${wrong.length ? `<button class="btn primary block" data-act="retry-wrong">틀린 단어만 다시 (${wrong.length}개)</button>` : ''}
+        <button class="btn block" data-act="restart">처음부터 다시</button><button class="btn block" data-act="leave-study">${back}</button></div></div>`;
+  }
+  const w = S.words.find((x) => x.id === study.queue[study.idx]);
+  if (!w) { study.idx++; return studyView(); }
+  const head = `<div class="progress"><div class="bar"><i style="width:${(study.idx / study.queue.length) * 100}%"></i></div><small class="sub">${study.idx + 1}/${study.queue.length}</small><button class="x" type="button" data-act="leave-study" aria-label="그만하기">×</button></div><p class="sub study-title">${esc(study.title)}</p>`;
+  if (study.mode === 'quiz' && canQuiz()) {
+    if (!study.opts) study.opts = quizOptions(w);
+    const done = study.picked !== null;
+    return head + `<div class="ic q-word"><div class="en">${esc(w.en)}</div><button class="say" type="button" data-say="${esc(w.en)}" aria-label="발음 듣기" style="margin:10px auto 0">${SAY}</button></div>
+      <div class="opts">${study.opts.map((o, i) => `<button type="button" class="opt ${done ? (o === w.ko ? 'right' : i === study.picked ? 'wrong' : '') : ''}" data-opt="${i}" ${done ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
+      ${done ? '<button class="btn primary block" data-act="next-quiz">다음</button>' : ''}`;
+  }
+  return head + `<div class="ic flash" data-act="flip" role="button" tabindex="0" aria-label="카드 뒤집기">
+      <button class="say" type="button" data-say="${esc(w.en)}" aria-label="발음 듣기">${SAY}</button>
+      <div class="en">${esc(w.en)}</div>${study.flipped ? `<div class="ko">${esc(w.ko)}</div>` : '<div class="hint">카드를 눌러 뜻 보기</div>'}</div>
+    ${study.flipped ? '<div class="row" style="margin-top:12px"><button class="btn bad" data-ans="0">헷갈려요</button><button class="btn good" data-ans="1">알아요</button></div>' : ''}`;
+}
+
+/* ---------- 설정 ---------- */
+let dl = null;
+function storeCardInner() {
+  const m = cloud.mode;
+  return `<b>저장 위치</b>
+    <div class="kv"><span>지금</span><b>${m === 'cloud' ? '내 Claude 계정' : m === 'local' ? '이 기기(브라우저)' : '확인 중'}</b></div>
+    <p class="sub" style="margin-top:8px">${m === 'cloud' ? '어느 기기에서 열어도 같은 단어장이 이어져요. 다른 사람(링크 주인 포함)은 내 단어장을 볼 수 없어요.'
+      : '이 기기에서만 이어져요. 기기를 바꾸면 사라지니 가끔 파일로 백업해 두세요. 링크 주인에게 나를 참여자(Contributor)나 편집자로 초대해 달라고 하면 계정에 저장돼요.'}</p>
+    ${cloud.note ? `<p class="sub">${esc(cloud.note)}</p>` : ''}`;
+}
+function settingsView() {
+  return `<header class="top"><h1>설정</h1>${statusChip()}</header>
+    <div class="card"><b>하루 목표</b><p class="sub">하루에 몇 개를 학습할까요?</p>
+      <div class="row">${[5, 10, 15, 20].map((n) => `<button class="btn ${S.stats.goal === n ? 'primary' : ''}" data-goal="${n}">${n}개</button>`).join('')}</div></div>
+    <div class="card" id="store-card">${storeCardInner()}</div>
+    <div class="card"><b>파일로 백업</b><p class="sub">단어장을 파일로 저장하거나, 전에 쓰던 워드스냅에서 내보낸 파일을 가져와요. 단어장(폴더)도 함께예요.</p>
+      <div class="row">${dl ? '<button class="btn" data-act="export">내보내기</button>' : ''}<label class="btn">가져오기<input type="file" id="import" accept="application/json,.json" hidden></label></div></div>
+    <div class="card"><b>초기화</b><p class="sub">모든 단어장과 학습 기록을 지워요. 되돌릴 수 없어요.</p><button class="btn bad block" data-act="reset">전체 삭제</button></div>
+    <p class="sub" style="text-align:center">사진은 단어를 읽는 데만 쓰고 저장하지 않아요.</p>`;
+}
+function mergeData(d) {   // 같은 이름의 단어장은 합치고, 단어장 안의 같은 단어는 건너뛴다
+  const nameById = new Map(d.folders.map((f) => [f.id, f.name])); let n = 0;
+  for (const w of d.words) {
+    const fname = nameById.get(w.folderId); if (!fname) continue;
+    let f = S.folders.find((x) => x.name === fname);
+    if (!f) { f = { id: uid(), name: fname, date: DATE_RE.test(fname.slice(0, 10)) ? fname.slice(0, 10) : today(), created: Date.now() }; S.folders.push(f); }
+    if (folderWords(f.id).some((x) => norm(x.en) === norm(w.en))) continue;
+    S.words.push({ id: uid(), folderId: f.id, en: w.en, ko: w.ko, box: w.box, due: w.due, added: w.added, right: w.right, wrong: w.wrong }); n++;
+  }
+  if (d.stats && d.stats.days) {
+    for (const [k, v] of Object.entries(d.stats.days)) S.stats.days[k] = Math.max(S.stats.days[k] || 0, +v || 0);
+    for (const [k, v] of Object.entries(d.stats.goals || {})) if (S.stats.goals[k] === undefined && +v > 0) S.stats.goals[k] = +v;
+    S.stats.xp = Math.max(S.stats.xp, +d.stats.xp || 0);
+    for (const b of d.stats.badges || []) if (!S.stats.badges.includes(b)) S.stats.badges.push(b);
+  }
+  return n;
+}
+async function importData(file) {
+  try { const d = migrate(JSON.parse(await file.text())); const n = mergeData(d); checkBadges(); save(); toast(`${n}개를 가져왔어요.`); render(); }
+  catch { toast('가져올 수 없는 파일이에요.'); }
+}
+const SAMPLE = [['achieve', '달성하다'], ['borrow', '빌리다'], ['confident', '자신감 있는'], ['environment', '환경'], ['give up', '포기하다'], ['improve', '향상시키다'], ['common', '흔한, 공통의'], ['delicious', '맛있는']];
+
+/* ---------- 렌더·이벤트 ---------- */
+function render() { const views = { home: homeView, scan: scanView, study: studyView, words: wordsView, settings: settingsView }; $('#app').innerHTML = views[view](); renderTabs(); }
+function go(v) { if (study && study.idx >= study.queue.length) study = null; if (v === 'words') openFolder = null; if (scan.phase === 'pick') scan.err = ''; view = v; render(); window.scrollTo(0, 0); }
+function removeWords(ids) {
+  const gone = new Set(ids); S.words = S.words.filter((w) => !gone.has(w.id));
+  if (study) { const before = study.queue.slice(0, study.idx).filter((x) => !gone.has(x)).length; study.queue = study.queue.filter((x) => !gone.has(x)); study.idx = before; study.flipped = false; study.picked = null; study.opts = null; }
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-go],[data-act],[data-say],[data-del],[data-rm],[data-start],[data-open],[data-hide],[data-reveal],[data-opt],[data-ans],[data-goal]');
+  if (!t || !$('#modal').hidden) return;
+  const d = t.dataset;
+  if (d.say) { e.stopPropagation(); return speak(d.say); }
+  if (d.go) return go(d.go);
+  if (d.start) return startStudy(d.start, d.folder);
+  if (d.open) { openFolder = d.open; hide = 'none'; revealed.clear(); render(); return window.scrollTo(0, 0); }
+  if (d.hide) { hide = d.hide; revealed.clear(); return render(); }
+  if (d.reveal) { revealed.has(d.reveal) ? revealed.delete(d.reveal) : revealed.add(d.reveal); return render(); }
+  if (d.goal) { S.stats.goal = +d.goal; if (S.stats.days[today()]) S.stats.goals[today()] = +d.goal; save(); return render(); }
+  if (d.del !== undefined) { scan.items.splice(+d.del, 1); return render(); }
+  if (d.rm) { const w = S.words.find((x) => x.id === d.rm); if (w && await ask(`"${w.en}"을(를) 삭제할까요?`, '삭제', true)) { removeWords([d.rm]); save(); render(); } return; }
+  if (d.opt !== undefined && study && study.picked === null) { const w = S.words.find((x) => x.id === study.queue[study.idx]); study.picked = +d.opt; study.lastOk = study.opts[study.picked] === w.ko; return render(); }
+  if (d.ans !== undefined) return answer(d.ans === '1');
+  switch (d.act) {
+    case 'add-row': scan.items.push({ en: '', ko: '' }); return render();
+    case 'manual': scan = newScan({ phase: 'review', items: [{ en: '', ko: '' }] }); return render();
+    case 'scan-reset': scan = newScan(); return render();
+    case 'scan-save': return saveScanned();
+    case 'ai-stop': if (ai.ctl) ai.ctl.abort(); return;
+    case 'back-folders': openFolder = null; return render();
+    case 'del-folder': {
+      const f = folderById(openFolder), ws = f ? folderWords(f.id) : [];
+      if (f && await ask(`"${f.name}" 단어장과 단어 ${ws.length}개를 삭제할까요?\n되돌릴 수 없어요.`, '삭제', true)) { removeWords(ws.map((w) => w.id)); S.folders = S.folders.filter((x) => x.id !== f.id); if (study && study.scope === f.id) study = null; openFolder = null; save(); toast(`${f.name} 단어장을 삭제했어요.`); render(); }
+      return;
+    }
+    case 'leave-study': return leaveStudy();
+    case 'restart': return startStudy(study.mode, study.scope, null, true);
+    case 'retry-wrong': return startStudy(study.mode, study.scope, [...study.wrongIds], true);
+    case 'flip': study.flipped = true; return render();
+    case 'next-quiz': return answer(study.lastOk);
+    case 'sample': { const f = createFolder(); for (const [en, ko] of SAMPLE) S.words.push({ id: uid(), folderId: f.id, en, ko, box: 0, due: today(), added: today(), right: 0, wrong: 0 }); checkBadges(); save(); toast('예시 단어장을 만들었어요. 직접 찍은 단어장과 똑같이 써 보세요.'); return render(); }
+    case 'export': {
+      if (!dl) return;
+      dl.save({ filename: `wordsnap-${today()}.json`, data: JSON.stringify(S, null, 1) }).then(() => toast('파일로 저장했어요.')).catch((er) => { if (er && er.code !== 'declined') toast('저장하지 못했어요.'); });
+      return;
+    }
+    case 'reset':
+      if (await ask('모든 단어장과 학습 기록을 지울까요?\n되돌릴 수 없어요.', '전체 삭제', true)) { const goal = S.stats.goal; S = emptyData(); S.stats.goal = goal; study = null; openFolder = null; save(); toast('전체 삭제했어요.'); render(); }
+  }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if ((t.id === 'file' || t.id === 'file-album') && t.files[0]) handleFile(t.files[0]);
+  if (t.id === 'import' && t.files[0]) importData(t.files[0]);
+  if (t.id === 'dest') scan.dest = t.value;
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'q') { wordQuery = t.value; $('#wlist').innerHTML = wordListHtml(); return; }   // 검색창은 다시 그리지 않는다(한글 조합 입력 보호)
+  if (t.dataset.i !== undefined) { scan.items[+t.dataset.i][t.dataset.f] = t.value; if (t.dataset.f === 'ko') t.classList.toggle('empty', !t.value.trim()); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.target.dataset && e.target.dataset.act === 'flip' && study) { e.preventDefault(); study.flipped = true; render(); }
+  else if (e.target.dataset && e.target.dataset.open) { e.preventDefault(); openFolder = e.target.dataset.open; hide = 'none'; revealed.clear(); render(); }
+});
+
+render();
+initCloud();
+initAI();
+(async () => {
+  try { tts = window.claude && window.claude.use ? await window.claude.use('tts') : null; } catch { tts = null; }
+  try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch { dl = null; }
+  if (view === 'settings') render();
+})();
+}
+</script>
